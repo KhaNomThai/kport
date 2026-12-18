@@ -17,7 +17,7 @@ import type {
 type Db = Awaited<ReturnType<typeof createClient>>;
 type TxWrite = Omit<Transaction, "id">;
 
-function toTransaction(r: Tables<"transactions">): Transaction {
+export function toTransaction(r: Tables<"transactions">): Transaction {
   return {
     id: r.id,
     date: r.trade_date,
