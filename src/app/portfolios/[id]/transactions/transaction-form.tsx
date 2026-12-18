@@ -4,6 +4,7 @@ import { useParams } from "next/navigation";
 import { useActionState, useEffect, useRef, useState } from "react";
 import { checkLedgerChange, sharesHeld } from "@/lib/transactions/ledger";
 import { TransactionInput } from "@/lib/transactions/schema";
+import { SymbolSearch } from "@/components/symbol-search";
 import type { Security, Transaction, TransactionType } from "@/types/portfolio";
 import { type ActionResult, saveTransaction } from "./actions";
 import { fmt } from "@/lib/format";
@@ -13,6 +14,8 @@ interface Props {
   transactions: Transaction[];
   securities: Security[];
   defaultUsdThb: number | null;
+  /** Open a new BUY for this symbol (from the quote page's "Add to portfolio"). */
+  initialSymbol?: string;
   onClose: () => void;
 }
 
@@ -27,6 +30,21 @@ function localToday(): string {
 const toField = (n: number, dp: number) =>
   Number.isFinite(n) && n > 0 ? String(Number(n.toFixed(dp))) : "";
 
+interface Lookup {
+  security: Security;
+  price: number | null;
+}
+
+/** Name/type/sector/exchange + latest price; null when unavailable (typing still works). */
+async function lookupSymbol(sym: string): Promise<Lookup | null> {
+  try {
+    const res = await fetch(`/api/security?symbol=${encodeURIComponent(sym)}`);
+    return res.ok ? ((await res.json()) as Lookup) : null;
+  } catch {
+    return null;
+  }
+}
+
 const input = "border-border bg-card w-full rounded-md border px-3 py-2";
 const label = "flex flex-col gap-1 text-sm font-medium";
 
@@ -35,6 +53,7 @@ export function TransactionForm({
   transactions,
   securities,
   defaultUsdThb,
+  initialSymbol,
   onClose,
 }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -44,7 +63,9 @@ export function TransactionForm({
 
   const [type, setType] = useState<TransactionType>(editing?.type ?? "BUY");
   const [date, setDate] = useState(editing?.date ?? localToday);
-  const [symbol, setSymbol] = useState(editing?.symbol ?? "");
+  const [symbol, setSymbol] = useState(editing?.symbol ?? initialSymbol ?? "");
+  // Details looked up for a picked symbol: prefill the "New symbol" fields.
+  const [prefill, setPrefill] = useState<Security | null>(null);
   const [price, setPrice] = useState(editing ? String(editing.priceUsd) : "");
   const [qty, setQty] = useState(editing ? String(editing.quantity) : "");
   const [amount, setAmount] = useState(
@@ -82,6 +103,26 @@ export function TransactionForm({
     else setQty(toField(Number(amount) / Number(v), 7));
   };
 
+  /** Fills the new-symbol fields (and today's price) from a market lookup. */
+  const applyLookup = (info: Lookup | null) => {
+    if (!info) return;
+    setPrefill(info.security);
+    // Today's price only fits a trade made today; older dates need the real fill price.
+    if (info.price && date === localToday() && !price)
+      onPrice(String(info.price));
+  };
+
+  const pickSymbol = (sym: string) => {
+    setSymbol(sym);
+    void lookupSymbol(sym).then(applyLookup);
+  };
+
+  // Arrived from "Add to portfolio": look the symbol up once on open.
+  useEffect(() => {
+    if (initialSymbol) void lookupSymbol(initialSymbol).then(applyLookup);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only on mount
+  }, []);
+
   // Live validation with the same schema + ledger rule the server uses.
   const parsed = TransactionInput.safeParse({
     date,
@@ -94,6 +135,7 @@ export function TransactionForm({
   });
   const sym = symbol.trim().toUpperCase();
   const isNewSymbol = sym !== "" && !securities.some((s) => s.symbol === sym);
+  const fill = prefill?.symbol === sym ? prefill : null;
   const held =
     type === "SELL" && sym
       ? sharesHeld(transactions, sym, date, editing?.id)
@@ -161,25 +203,17 @@ export function TransactionForm({
               className={input}
             />
           </label>
-          <label className={label}>
+          <div className={label}>
             Symbol
-            <input
+            <SymbolSearch
               name="symbol"
               required
-              list="kport-securities"
-              autoComplete="off"
+              placeholder="NVDA"
               value={symbol}
-              onChange={(e) => setSymbol(e.target.value.toUpperCase())}
-              className={input}
+              onValueChange={(v) => setSymbol(v.toUpperCase())}
+              onPick={pickSymbol}
             />
-            <datalist id="kport-securities">
-              {securities.map((s) => (
-                <option key={s.symbol} value={s.symbol}>
-                  {s.name}
-                </option>
-              ))}
-            </datalist>
-          </label>
+          </div>
         </div>
 
         {held !== null && (
@@ -189,20 +223,24 @@ export function TransactionForm({
         )}
 
         {isNewSymbol && (
-          <fieldset className="border-border grid grid-cols-2 gap-3 rounded-md border p-3">
+          <fieldset
+            // Remount when a lookup lands so the defaultValues below apply.
+            key={prefill?.symbol === sym ? sym : "manual"}
+            className="border-border grid grid-cols-2 gap-3 rounded-md border p-3"
+          >
             <legend className="text-muted px-1 text-sm">
               New symbol: {sym}
             </legend>
             <label className={label}>
               Name
-              <input name="name" className={input} />
+              <input name="name" defaultValue={fill?.name} className={input} />
             </label>
             <label className={label}>
               Asset type
               <select
                 name="assetType"
                 required
-                defaultValue="Stock"
+                defaultValue={fill?.assetType ?? "Stock"}
                 className={input}
               >
                 <option>Stock</option>
@@ -211,11 +249,21 @@ export function TransactionForm({
             </label>
             <label className={label}>
               Sector
-              <input name="sector" placeholder="Unknown" className={input} />
+              <input
+                name="sector"
+                placeholder="Unknown"
+                defaultValue={fill?.sector}
+                className={input}
+              />
             </label>
             <label className={label}>
               Exchange
-              <input name="exchange" placeholder="NASDAQ" className={input} />
+              <input
+                name="exchange"
+                placeholder="NASDAQ"
+                defaultValue={fill?.exchange}
+                className={input}
+              />
             </label>
           </fieldset>
         )}

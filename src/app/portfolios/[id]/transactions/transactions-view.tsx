@@ -12,6 +12,8 @@ interface Props {
   securities: Security[];
   realizedBySell: Record<string, RealizedGain>;
   defaultUsdThb: number | null;
+  /** ?add=SYMBOL: open the form for a new BUY of it straight away. */
+  addSymbol?: string;
 }
 
 const btn =
@@ -22,10 +24,13 @@ export function TransactionsView({
   securities,
   realizedBySell,
   defaultUsdThb,
+  addSymbol,
 }: Props) {
   const [query, setQuery] = useState("");
   const [type, setType] = useState<"" | "BUY" | "SELL">("");
-  const [editing, setEditing] = useState<Transaction | "new" | null>(null);
+  const [editing, setEditing] = useState<Transaction | "new" | null>(
+    addSymbol ? "new" : null,
+  );
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [deleting, startDelete] = useTransition();
@@ -210,6 +215,7 @@ export function TransactionsView({
           transactions={transactions}
           securities={securities}
           defaultUsdThb={defaultUsdThb}
+          initialSymbol={editing === "new" ? addSymbol : undefined}
           onClose={() => setEditing(null)}
         />
       )}
