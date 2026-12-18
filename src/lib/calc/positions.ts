@@ -158,3 +158,26 @@ export function validateTransactions(
   }
   return errors;
 }
+
+/**
+ * Symbols with shares left in at least one ledger (one per portfolio), from
+ * net quantity alone. Unlike computePositions it never throws, so one broken
+ * ledger can't stop the price refresh for everyone else.
+ */
+export function heldSymbols(
+  ledgers: Iterable<readonly Transaction[]>,
+): string[] {
+  const held = new Set<string>();
+  for (const ledger of ledgers) {
+    const net = new Map<string, Dec>();
+    for (const t of ledger) {
+      const q = net.get(t.symbol) ?? ZERO;
+      net.set(
+        t.symbol,
+        t.type === "BUY" ? q.add(t.quantity) : q.sub(t.quantity),
+      );
+    }
+    for (const [symbol, q] of net) if (q.gt(0)) held.add(symbol);
+  }
+  return [...held].sort();
+}

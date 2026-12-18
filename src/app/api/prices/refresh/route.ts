@@ -1,11 +1,10 @@
 import { timingSafeEqual } from "node:crypto";
 import { type NextRequest, NextResponse } from "next/server";
-import { computePositions } from "@/lib/calc";
+import { heldSymbols } from "@/lib/calc";
 import { listLedgers } from "@/lib/data/transactions";
 import { refreshPrices } from "@/lib/prices/refresh";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
-import type { Transaction } from "@/types/portfolio";
 
 /**
  * Refreshes the shared quotes/FX cache.
@@ -13,11 +12,6 @@ import type { Transaction } from "@/types/portfolio";
  * - GET or POST with `Authorization: Bearer $CRON_SECRET`: every held symbol
  *   of every user. Vercel Cron calls GET with exactly that header.
  */
-
-const held = (txs: Transaction[]) =>
-  computePositions(txs)
-    .positions.filter((p) => p.shares > 0)
-    .map((p) => p.symbol);
 
 function isCron(request: NextRequest): boolean {
   const secret = process.env.CRON_SECRET;
@@ -28,14 +22,9 @@ function isCron(request: NextRequest): boolean {
   return given.length === expected.length && timingSafeEqual(given, expected);
 }
 
-/** Held symbols across `ledgers` (one per portfolio). */
-const heldIn = (ledgers: Map<string, Transaction[]>) => [
-  ...new Set([...ledgers.values()].flatMap(held)),
-];
-
 // The secret key bypasses RLS: every user's portfolios.
 const allHeldSymbols = async () =>
-  heldIn(await listLedgers(createAdminClient()));
+  heldSymbols((await listLedgers(createAdminClient())).values());
 
 async function run(symbols: () => Promise<string[]>) {
   try {
@@ -61,5 +50,5 @@ export async function POST(request: NextRequest) {
   const db = await createClient();
   const { data } = await db.auth.getClaims();
   if (!data?.claims) return unauthorized();
-  return run(async () => heldIn(await listLedgers(db)));
+  return run(async () => heldSymbols((await listLedgers(db)).values()));
 }

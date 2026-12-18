@@ -5,6 +5,7 @@ import {
   computeHoldings,
   computePositions,
   computeSummary,
+  heldSymbols,
   monthlyInvested,
   validateTransactions,
 } from "@/lib/calc";
@@ -398,5 +399,28 @@ describe("combineSummaries", () => {
       returnThbPct: 0,
       todayPct: 0,
     });
+  });
+});
+
+describe("heldSymbols", () => {
+  it("lists symbols with shares left in any ledger, closed ones dropped", () => {
+    const a = [
+      tx("BUY", 0.1, 10, 34, { symbol: "VOO" }),
+      tx("BUY", 0.2, 10, 34, { symbol: "VOO" }),
+      tx("SELL", 0.3, 10, 34, { symbol: "VOO", date: "2026-02-01" }), // exactly 0 left
+      tx("BUY", 1, 10, 34, { symbol: "QQQ" }),
+    ];
+    const b = [tx("BUY", 2, 10, 34, { symbol: "VOO" })];
+    expect(heldSymbols([a])).toEqual(["QQQ"]);
+    expect(heldSymbols([a, b])).toEqual(["QQQ", "VOO"]);
+  });
+
+  it("never throws on a ledger that oversells", () => {
+    const broken = [
+      tx("BUY", 1, 10, 34, { symbol: "VOO" }),
+      tx("SELL", 5, 10, 34, { symbol: "VOO", date: "2026-02-01" }),
+      tx("BUY", 1, 10, 34, { symbol: "NVDA" }),
+    ];
+    expect(heldSymbols([broken])).toEqual(["NVDA"]);
   });
 });
