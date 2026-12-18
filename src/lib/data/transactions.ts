@@ -106,18 +106,59 @@ export async function listSecurities(db: Db): Promise<Security[]> {
 }
 
 export async function upsertSecurity(db: Db, s: Security): Promise<void> {
+  await upsertSecurities(db, [s]);
+}
+
+/** keepExisting: insert only symbols not saved yet (don't overwrite the user's sectors). */
+export async function upsertSecurities(
+  db: Db,
+  list: Security[],
+  { keepExisting = false } = {},
+): Promise<void> {
+  if (list.length === 0) return;
   check(
     await db.from("securities").upsert(
-      {
+      list.map((s) => ({
         symbol: s.symbol,
         name: s.name,
         asset_type: s.assetType,
         sector: s.sector,
         exchange: s.exchange,
-      },
-      { onConflict: "user_id,symbol" },
+      })),
+      { onConflict: "user_id,symbol", ignoreDuplicates: keepExisting },
     ),
   );
+}
+
+/**
+ * Batch insert of imported rows. unique (user_id, import_hash) makes a repeat
+ * (or a double-click) a no-op. Returns the ids actually inserted.
+ */
+export async function insertImported(
+  db: Db,
+  rows: (TxWrite & { importHash: string })[],
+): Promise<string[]> {
+  if (rows.length === 0) return [];
+  const portfolio_id = await defaultPortfolioId(db);
+  const inserted = check(
+    await db
+      .from("transactions")
+      .upsert(
+        rows.map((r) => ({
+          ...toRow(r),
+          portfolio_id,
+          import_hash: r.importHash,
+        })),
+        { onConflict: "user_id,import_hash", ignoreDuplicates: true },
+      )
+      .select("id"),
+  );
+  return inserted.map((r) => r.id);
+}
+
+export async function deleteTransactions(db: Db, ids: string[]): Promise<void> {
+  if (ids.length > 0)
+    check(await db.from("transactions").delete().in("id", ids));
 }
 
 /** Latest cached USD/THB (Step 8 fills fx_rates); falls back to the newest trade's rate. */

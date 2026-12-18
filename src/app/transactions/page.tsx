@@ -22,6 +22,9 @@ export default function TransactionsPage() {
           >
             Dashboard
           </Link>
+          <Link href="/import" className="text-accent text-sm hover:underline">
+            Import CSV
+          </Link>
         </div>
         <SignOutButton />
       </header>
