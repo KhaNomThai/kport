@@ -1,9 +1,10 @@
 "use client";
 
+import { useParams } from "next/navigation";
 import { useState, useTransition } from "react";
 import type { RealizedGain, Security, Transaction } from "@/types/portfolio";
 import { deleteTransaction } from "./actions";
-import { fmt, fmtSigned } from "./format";
+import { fmt, fmtSigned } from "@/lib/format";
 import { TransactionForm } from "./transaction-form";
 
 interface Props {
@@ -28,6 +29,7 @@ export function TransactionsView({
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [deleting, startDelete] = useTransition();
+  const { id: portfolioId } = useParams<{ id: string }>();
 
   const q = query.trim().toUpperCase();
   const rows = transactions.filter(
@@ -36,7 +38,7 @@ export function TransactionsView({
 
   const onDelete = (id: string) =>
     startDelete(async () => {
-      const res = await deleteTransaction(id);
+      const res = await deleteTransaction(portfolioId, id);
       setError(res.ok ? null : res.error);
       setConfirmId(null);
     });

@@ -25,7 +25,7 @@
 | Step | งาน                         | Branch                         | ต้องใช้ของใหม่                          | สถานะ         |
 | ---- | --------------------------- | ------------------------------ | --------------------------------------- | ------------- |
 | 13   | Username/password auth      | `feat/username-password-auth`  | —                                       | ✅ เสร็จ (#25) |
-| 14   | หลายพอร์ต                   | `feat/multi-portfolio`         | migration                               | ⬜             |
+| 14   | หลายพอร์ต                   | `feat/multi-portfolio`         | migration                               | 🔄 PR รอ merge |
 | 15   | ค้นหาหุ้น + หน้าหุ้น         | `feat/market-quote-page`       | migration (cache)                       | ⬜             |
 | 16   | กราฟราคาย้อนหลัง            | `feat/price-chart`             | API key ผู้ให้บริการใหม่ (ต้องตัดสินใจ) | ⬜             |
 | 17   | ปล่อย v0.2.0                | `chore/release-v0.2.0`         | —                                       | ⬜             |
@@ -58,13 +58,13 @@
 | `/portfolios/[id]`                 | Dashboard ของพอร์ตนั้น (ย้ายจาก `/dashboard`)                          |
 | `/portfolios/[id]/transactions`    | รายการของพอร์ตนั้น                                                     |
 | `/portfolios/[id]/import`          | import เข้าพอร์ตนั้น                                                    |
-| `/dashboard`, `/transactions`, `/import` | redirect ไปพอร์ตแรก ลิงก์เก่าจะได้ไม่พัง                          |
+| `/dashboard`, `/transactions`, `/import` | redirect ไป `/portfolios` ลิงก์เก่าจะได้ไม่พัง (ทำใน `next.config.ts` ไม่ต้องอ่าน DB) |
 
 **ฟีเจอร์**
 
 - สร้าง / เปลี่ยนชื่อ / ลบพอร์ต (ลบต้องพิมพ์ชื่อพอร์ตยืนยัน เพราะ transaction จะถูกลบตาม `on delete cascade`)
 - ตัวสลับพอร์ตบนแถบด้านบน
-- Export เลือกได้ว่าพอร์ตเดียวหรือทั้งหมด; JSON backup เก็บชื่อพอร์ตและ restore กลับเข้าพอร์ตเดิม (แก้ `shortcut:` ใน `src/app/import/actions.ts`)
+- Export ทีละพอร์ต (ปุ่ม Export อยู่ในหน้าพอร์ต); JSON backup import เข้าพอร์ตที่เปิดอยู่ ถ้าอยากย้ายข้อมูลทั้งบัญชีให้ export/import ทีละพอร์ต — export รวมทุกพอร์ตในไฟล์เดียวยังไม่ทำ (เพิ่มได้ทีหลังถ้าจำเป็น)
 
 **Data / logic**
 

@@ -92,7 +92,7 @@ Money and share maths uses `decimal.js` throughout. Numbers are rounded only for
 
 ```
 src/
-  app/            routes: login, dashboard, transactions, import, api/{prices,export,health}
+  app/            routes: login, signup, account, portfolios/[id]/{transactions,import}, api/{prices,export,health}
   components/     shared UI (export menu, sign-out)
   lib/calc/       calculation engine: pure functions, no I/O, fully tested
   lib/data/       Supabase queries (the only place that talks to the DB)

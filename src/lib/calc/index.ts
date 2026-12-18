@@ -2,4 +2,4 @@
 export { computeHoldings } from "./holdings";
 export { monthlyInvested } from "./monthly";
 export { computePositions, validateTransactions } from "./positions";
-export { computeSummary } from "./summary";
+export { combineSummaries, computeSummary } from "./summary";

@@ -2,12 +2,13 @@ import { bangkokToday, loadPortfolio } from "@/lib/data/portfolio";
 import { holdingsCsv, transactionsCsv } from "@/lib/export/csv";
 import { backupJson } from "@/lib/export/json";
 import { buildWorkbook } from "@/lib/export/xlsx";
+import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 
 const CSV = "text/csv; charset=utf-8";
 
 /**
- * GET /api/export?type=xlsx|transactions-csv|holdings-csv|json
+ * GET /api/export?type=xlsx|transactions-csv|holdings-csv|json&portfolio=<id>
  * Built on the server from the signed-in user's rows (RLS scopes every query),
  * so the browser never downloads the SheetJS library.
  */
@@ -17,9 +18,13 @@ export async function GET(request: Request) {
   if (!claims)
     return Response.json({ error: "Not signed in" }, { status: 401 });
 
-  const type = new URL(request.url).searchParams.get("type");
+  const params = new URL(request.url).searchParams;
+  const type = params.get("type");
+  const portfolioId = z.uuid().safeParse(params.get("portfolio"));
+  if (!portfolioId.success)
+    return Response.json({ error: "Unknown portfolio" }, { status: 400 });
   const date = bangkokToday();
-  const data = await loadPortfolio(db);
+  const data = await loadPortfolio(db, portfolioId.data);
   if (!data)
     return Response.json(
       { error: "No transactions to export" },
@@ -49,7 +54,8 @@ export async function GET(request: Request) {
     case "json": {
       const { data: portfolios } = await db
         .from("portfolios")
-        .select("name, base_currency");
+        .select("name, base_currency")
+        .eq("id", portfolioId.data);
       body = backupJson({
         exportedAt: new Date().toISOString(),
         portfolios: (portfolios ?? []).map((p) => ({

@@ -8,7 +8,7 @@ import {
   useState,
   useTransition,
 } from "react";
-import { fmt } from "@/app/transactions/format";
+import { fmt } from "@/lib/format";
 import type { PriceSource } from "@/lib/prices/resolve";
 import {
   type PriceActionResult,

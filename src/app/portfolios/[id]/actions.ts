@@ -40,7 +40,7 @@ export async function saveManualPrice(
       error: e instanceof Error ? e.message : "Could not save.",
     };
   }
-  revalidatePath("/dashboard");
+  revalidatePath("/portfolios", "layout");
   return { ok: true };
 }
 
@@ -55,6 +55,6 @@ export async function removeManualPrice(
       error: e instanceof Error ? e.message : "Could not clear.",
     };
   }
-  revalidatePath("/dashboard");
+  revalidatePath("/portfolios", "layout");
   return { ok: true };
 }

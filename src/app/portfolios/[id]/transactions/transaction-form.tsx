@@ -1,11 +1,12 @@
 "use client";
 
+import { useParams } from "next/navigation";
 import { useActionState, useEffect, useRef, useState } from "react";
 import { checkLedgerChange, sharesHeld } from "@/lib/transactions/ledger";
 import { TransactionInput } from "@/lib/transactions/schema";
 import type { Security, Transaction, TransactionType } from "@/types/portfolio";
 import { type ActionResult, saveTransaction } from "./actions";
-import { fmt } from "./format";
+import { fmt } from "@/lib/format";
 
 interface Props {
   editing: Transaction | null;
@@ -37,6 +38,7 @@ export function TransactionForm({
   onClose,
 }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const { id: portfolioId } = useParams<{ id: string }>();
   // showModal() gives a real modal: focus trap, Esc to close, backdrop.
   useEffect(() => dialog.current?.showModal(), []);
 
@@ -119,6 +121,7 @@ export function TransactionForm({
         <h2 className="text-lg font-semibold">
           {editing ? "Edit transaction" : "Add transaction"}
         </h2>
+        <input type="hidden" name="portfolioId" value={portfolioId} />
         {editing && <input type="hidden" name="id" value={editing.id} />}
 
         <fieldset className="grid grid-cols-2 gap-2" aria-label="Type">

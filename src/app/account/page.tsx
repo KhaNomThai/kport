@@ -12,10 +12,10 @@ export default function AccountPage({ searchParams }: PageProps<"/account">) {
         <div className="flex items-baseline gap-4">
           <h1 className="text-2xl font-semibold">Account</h1>
           <Link
-            href="/dashboard"
+            href="/portfolios"
             className="text-accent text-sm hover:underline"
           >
-            Dashboard
+            Portfolios
           </Link>
         </div>
         <SignOutButton />

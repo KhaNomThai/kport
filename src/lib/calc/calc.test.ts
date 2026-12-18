@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Quote, Security, Transaction } from "@/types/portfolio";
 import {
+  combineSummaries,
   computeHoldings,
   computePositions,
   computeSummary,
@@ -366,5 +367,36 @@ describe("monthlyInvested", () => {
       ).map((m) => m.month),
     ).toEqual(["2026-02"]);
     expect(monthlyInvested([], "2026-01")).toEqual([]);
+  });
+});
+
+describe("combineSummaries", () => {
+  it("sums per-portfolio summaries and recomputes the ratios", () => {
+    const summarize = (txs: Transaction[], quotes: Quote[]) => {
+      const { positions } = computePositions(txs);
+      return computeSummary(
+        computeHoldings(positions, quotes, securities, 35),
+        positions,
+        35,
+      );
+    };
+    // Same symbol in two portfolios at different costs: each keeps its own average.
+    const a = summarize([tx("BUY", 10, 100, 32)], [q("AAA", 110, 100)]);
+    const b = summarize([tx("BUY", 10, 50, 30)], [q("AAA", 110, 100)]);
+    const t = combineSummaries([a, b]);
+
+    expect(t.valueThb).toBe(a.valueThb + b.valueThb); // 2 × 10 × 110 × 35
+    expect(t.costThb).toBe(32000 + 15000);
+    expect(t.unrealizedThb).toBe(77000 - 47000);
+    expect(t.returnThbPct).toBeCloseTo(30000 / 47000, 12);
+    expect(t.todayThb).toBe(a.todayThb + b.todayThb);
+  });
+
+  it("is all zeros for no portfolios", () => {
+    expect(combineSummaries([])).toMatchObject({
+      valueThb: 0,
+      returnThbPct: 0,
+      todayPct: 0,
+    });
   });
 });
