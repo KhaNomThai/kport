@@ -30,6 +30,9 @@ export default function DashboardPage() {
           <Link href="/import" className={link}>
             Import
           </Link>
+          <Link href="/account" className={link}>
+            Account
+          </Link>
         </nav>
         <div className="flex items-center gap-2">
           <ExportMenu />

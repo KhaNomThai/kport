@@ -39,7 +39,7 @@ KPort เป็นเว็บติดตามพอร์ตหุ้นแ�
 - **แสดงผลเป็นบาท** มีดอลลาร์ประกอบ และ export กลับไปเป็น Excel ได้
 
 **ผู้ใช้:** ตอนนี้ใช้คนเดียว แต่ฐานข้อมูลออกแบบให้หลายคนใช้ได้ ข้อมูลของแต่ละคนแยกกันด้วย Row Level Security
-**URL:** https://kport.kulac.dev (ต้อง login ด้วย magic link)
+**URL:** https://kport.kulac.dev (สมัครเองได้ด้วย username + password)
 
 ---
 
@@ -47,7 +47,7 @@ KPort เป็นเว็บติดตามพอร์ตหุ้นแ�
 
 ```mermaid
 flowchart LR
-    L["Login<br/>(magic link)"] --> I["Import CSV<br/>จาก Google Sheet"]
+    L["Sign up / Login<br/>(username + password)"] --> I["Import CSV<br/>จาก Google Sheet"]
     L --> T["เพิ่มรายการเอง<br/>/transactions"]
     I --> D["Dashboard"]
     T --> D
@@ -56,7 +56,7 @@ flowchart LR
     D --> E["Export<br/>Excel / CSV / JSON"]
 ```
 
-1. **Login** ที่ `/login` ด้วยการกรอกอีเมล ระบบจะส่งลิงก์ไปให้ (magic link ไม่ต้องใช้รหัสผ่าน) กดลิงก์แล้วระบบจะพาผ่าน `/auth/callback` ไปที่ `/dashboard`
+1. **สมัคร** ที่ `/signup` ด้วย username + password (ไม่ต้องใช้อีเมล) แล้ว **login** ที่ `/login` ด้วย username หรืออีเมลที่ผูกไว้ เบราว์เซอร์จะเสนอให้จำรหัสผ่านเพราะฟอร์มมี `autocomplete` ที่ถูกต้อง และ session อยู่ใน cookie จึงไม่ต้อง login ใหม่ทุกครั้ง ผูกอีเมลได้ทีหลังที่ `/account`
    ถ้าเปิด `/dashboard`, `/transactions` หรือ `/import` ตอนยังไม่ login จะถูกพากลับไปที่ `/login`
 2. **ใส่ข้อมูลครั้งแรก** ที่ `/import` ทำได้สองแบบ:
    - วาง/เลือกไฟล์ CSV จากแท็บ "Transactions" ของ Google Sheet แล้วดู preview ก่อนกดยืนยัน ในตารางจะมีป้ายบอกทุกแถวว่าเป็น `new`, `duplicate` หรือ `error`
@@ -82,8 +82,8 @@ flowchart LR
 | Path                  | ประเภท                     | ทำอะไร                                                                    | ต้อง login                                    |
 | --------------------- | -------------------------- | ------------------------------------------------------------------------- | --------------------------------------------- |
 | `/`                   | Page                       | หน้าแรกสั้นๆ มีปุ่มไป dashboard                                           | ไม่                                           |
-| `/login`              | Page + Server Action       | ฟอร์มขอ magic link                                                        | ไม่                                           |
-| `/auth/callback`      | Route Handler              | แลก code จากลิงก์อีเมลเป็น session (cookie)                               | ไม่                                           |
+| `/login`              | Page + Server Action       | ฟอร์ม login (username หรืออีเมล + password); `/signup` คือฟอร์มสมัคร      | ไม่                                           |
+| `/auth/callback`      | Route Handler              | ยืนยันอีเมลที่ผูกจาก `/account` (แลก code แบบ PKCE)                       | ไม่                                           |
 | `/dashboard`          | Page + Server Actions      | ภาพรวมพอร์ต, อัปเดตราคา, ใส่ราคาเอง                                       | ใช่                                           |
 | `/transactions`       | Page + Server Actions      | ตาราง ledger, เพิ่ม/แก้/ลบ                                                | ใช่                                           |
 | `/import`             | Page + Server Actions      | อัปโหลดไฟล์ → preview → commit                                            | ใช่                                           |
@@ -113,7 +113,7 @@ flowchart LR
     C["Vercel Cron<br/>22:00 UTC Mon-Fri"] -->|"GET + CRON_SECRET"| R["/api/prices/refresh"]
     N --- R
     N -->|"user session, RLS"| DB[("Supabase Postgres")]
-    N -->|"magic link"| A["Supabase Auth"]
+    N -->|"username + password"| A["Supabase Auth"]
     R -->|"secret key: price cache"| DB
     R -->|quotes| F[Finnhub]
     R -->|"USD/THB"| X[Frankfurter]
@@ -149,7 +149,7 @@ Zod validate input → โหลด ledger ทั้งหมด → ลอง�
 | Styling    | **Tailwind CSS**                               | 4.3                          | เขียน style ใน className, รองรับ dark mode และ responsive ได้ง่าย                              |
 | Charts     | **Recharts**                                   | 3.11                         | กราฟเงินลงทุนรายเดือน                                                                          |
 | Database   | **Supabase Postgres**                          | —                            | Postgres จริง มี RLS และมี free tier                                                           |
-| Auth       | **Supabase Auth** ผ่าน `@supabase/ssr`         | ssr 0.12 / js 2.120          | magic link และ session ใน cookie ใช้ได้ทั้ง Server Component และ proxy                         |
+| Auth       | **Supabase Auth** ผ่าน `@supabase/ssr`         | ssr 0.12 / js 2.120          | password login และ session ใน cookie ใช้ได้ทั้ง Server Component และ proxy                         |
 | Migrations | **Supabase CLI**                               | 3.7                          | schema อยู่ใน `supabase/migrations` และติดตามใน git                                            |
 | Validation | **Zod**                                        | 4.6                          | schema เดียวกันใช้ได้ทั้งฟอร์มใน browser และ Server Action                                     |
 | เลขเงิน    | **decimal.js**                                 | 10.6                         | ไม่มีปัญหา float (`0.1 + 0.2 ≠ 0.3`) ซึ่งสำคัญกับหุ้นที่เป็นเศษส่วนและเงิน                     |
@@ -274,7 +274,7 @@ Vercel เรียก `GET /api/prices/refresh` พร้อมส่ง header
 
 | ชั้น          | ทำอะไรไว้                                                                                                               |
 | ------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| Auth          | magic link ผ่าน Supabase, session อยู่ใน cookie, `proxy.ts` refresh session และกั้นหน้าที่ต้อง login                    |
+| Auth          | username + password (map เป็นอีเมลแฝงผ่านตาราง `profiles`), session อยู่ใน cookie, `proxy.ts` refresh session และกั้นหน้าที่ต้อง login                    |
 | Database      | เปิด RLS ทุกตาราง, `revoke all` จาก `anon`, policy ให้เข้าถึงได้เฉพาะแถวของตัวเอง, cache ราคาให้ผู้ใช้อ่านได้อย่างเดียว |
 | Input         | Zod ตรวจทั้งใน browser และใน Server Action และ DB มี `check` constraint อีกชั้น                                          |
 | Business rule | replay ทั้ง ledger ก่อนเขียนทุกครั้ง จึงขายเกินจำนวนที่ถือไม่ได้                                                        |
@@ -293,8 +293,10 @@ Vercel เรียก `GET /api/prices/refresh` พร้อมส่ง header
 ```
 src/
   app/
-    (auth)/login/        หน้า login + Server Action ส่ง magic link
-    auth/callback/       แลก code เป็น session
+    (auth)/login/        หน้า login + Server Action signIn/signUp
+    (auth)/signup/       หน้าสมัคร
+    account/             ดู username และผูกอีเมล
+    auth/callback/       ยืนยันอีเมลที่ผูก
     dashboard/           page, sections, holdings-table, monthly-chart, prices-panel, actions
     transactions/        page, transaction-form, format, actions
     import/              page, import-view, actions
@@ -369,7 +371,7 @@ next.config.ts           security headers
 | `FINNHUB_API_KEY`                      | server เท่านั้น   | ดึงราคาหุ้น                                       |
 | `CRON_SECRET`                          | server เท่านั้น   | อนุญาตให้ cron เรียก refresh                      |
 
-- **Supabase Auth:** ต้องตั้ง Site URL เป็นโดเมน production และเพิ่ม Redirect URLs ของ production, preview (`https://kport-*-khanomthais-projects.vercel.app/**`) และ localhost
+- **Supabase Auth:** ต้องตั้ง Site URL เป็นโดเมน production และเพิ่ม Redirect URLs ของ production, preview (`https://kport-*-khanomthais-projects.vercel.app/**`) และ localhost รวมทั้งปิด **Secure email change** (บัญชีที่ใช้อีเมลแฝงรับอีเมลยืนยันฝั่งอีเมลเดิมไม่ได้)
 - **เช็คว่าเว็บยังทำงาน:** `curl https://kport.kulac.dev/api/health` ค่า `commit` ต้องตรงกับ commit ล่าสุดบน `main`
 - **แก้ schema:** สร้าง migration ใหม่ใน `supabase/migrations/` → `npx supabase db push` → `npm run db:types`
 - **ออกเวอร์ชันใหม่:** เพิ่มหัวข้อใน `CHANGELOG.md` → merge → ติด tag `vX.Y.Z` บน `main` → สร้าง GitHub Release

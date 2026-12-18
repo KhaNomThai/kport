@@ -2,8 +2,8 @@ import { createServerClient } from "@supabase/ssr";
 import { type NextRequest, NextResponse } from "next/server";
 import { supabaseEnv } from "./env";
 
-/** Pages that need a signed-in user. Everything else (/, /login, /auth/*) is public. */
-const PROTECTED = ["/dashboard", "/transactions", "/import"];
+/** Pages that need a signed-in user. Everything else (/, /login, /signup, /auth/*) is public. */
+const PROTECTED = ["/dashboard", "/transactions", "/import", "/account"];
 
 const isProtected = (path: string) =>
   PROTECTED.some((p) => path === p || path.startsWith(`${p}/`));
@@ -46,7 +46,7 @@ export async function updateSession(request: NextRequest) {
   if (!signedIn && isProtected(path)) {
     return redirectKeepingCookies(request, response, "/login");
   }
-  if (signedIn && path === "/login") {
+  if (signedIn && (path === "/login" || path === "/signup")) {
     return redirectKeepingCookies(request, response, "/dashboard");
   }
   return response;

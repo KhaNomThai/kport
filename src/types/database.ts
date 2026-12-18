@@ -52,6 +52,25 @@ export type Database = {
         };
         Relationships: [];
       };
+      profiles: {
+        Row: {
+          created_at: string;
+          user_id: string;
+          username: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          user_id: string;
+          username: string;
+        };
+        Update: {
+          created_at?: string;
+          user_id?: string;
+          username?: string;
+        };
+        Relationships: [];
+      };
       portfolios: {
         Row: {
           base_currency: string;

@@ -6,7 +6,7 @@
 
 Brokers and Google Finance show a US portfolio in dollars. When you invest from Thailand, the number that matters is how many **baht** you put in and how many baht it is worth now, and part of that gain or loss comes from the USD/THB exchange rate rather than the stocks. KPort records each trade together with the exchange rate on that day. It rebuilds every holding from that ledger with average-cost accounting and splits each gain into **"from stock prices"** and **"from the exchange rate"**. It replaces my Google Sheet and exports straight back to Excel.
 
-**Live:** [kport.kulac.dev](https://kport.kulac.dev) (private, magic-link login)
+**Live:** [kport.kulac.dev](https://kport.kulac.dev) (open sign-up with username + password)
 
 ![Dashboard](docs/screenshots/dashboard.png)
 
@@ -18,7 +18,7 @@ Brokers and Google Finance show a US portfolio in dollars. When you invest from 
 - **Live prices:** Finnhub quotes and Frankfurter USD/THB, called server-side only. They are cached for 15 minutes, refreshed by a daily cron, and can be overridden manually per symbol.
 - **Import** from the Google Sheet CSV (or a KPort export) with a preview. Duplicate detection by content hash makes re-imports idempotent.
 - **Export** to Excel (Summary / Holdings / Transactions), UTF-8 CSV that opens correctly in Excel, and a JSON backup that can be imported back.
-- **Secure by default:** Supabase Auth (magic link) and Postgres Row Level Security on every table. Secrets stay on the server, and every response carries security headers.
+- **Secure by default:** Supabase Auth (username + password, optional linked email) and Postgres Row Level Security on every table. Secrets stay on the server, and every response carries security headers.
 - Responsive down to 360 px, dark mode, keyboard accessible.
 
 <!-- Screenshots live in docs/screenshots/ (PNG, light mode, ~1280 px wide; mobile at 390 px). -->
@@ -35,7 +35,7 @@ flowchart LR
     C["Vercel Cron<br/>22:00 UTC Mon-Fri"] -->|"GET + CRON_SECRET"| R["/api/prices/refresh"]
     N --- R
     N -->|user session, RLS| DB[(Supabase Postgres)]
-    N -->|magic link| A[Supabase Auth]
+    N -->|username + password| A[Supabase Auth]
     R -->|"secret key: price cache"| DB
     R -->|quotes| F[Finnhub]
     R -->|"USD/THB"| X[Frankfurter]
@@ -136,7 +136,7 @@ npx supabase db push
 | `FINNHUB_API_KEY`                      | **server only**  | Stock quotes ([free key](https://finnhub.io))                 |
 | `CRON_SECRET`                          | **server only**  | Lets the cron call the refresh route (`openssl rand -hex 32`) |
 
-Then run `npm run dev` and open http://localhost:3000. Sign in with a magic link: with local Supabase, the email lands in the local mail viewer at http://localhost:54324.
+Then run `npm run dev` and open http://localhost:3000. Create an account at `/signup`. Emails (only sent when you link an address in Account) land in the local mail viewer at http://localhost:54324.
 
 | Script                               |                                                    |
 | ------------------------------------ | -------------------------------------------------- |
@@ -155,7 +155,7 @@ Then run `npm run dev` and open http://localhost:3000. Sign in with a magic link
 
 ## Deployment
 
-On Vercel with the environment variables above (Production + Preview), `vercel.json` schedules `GET /api/prices/refresh` at **22:00 UTC Mon–Fri**. That is after the US close in both EST and EDT, and 05:00 in Bangkok. Supabase Auth needs the site URL and `/auth/callback` redirect URLs for production, previews and localhost. `GET /api/health` is a public liveness check.
+On Vercel with the environment variables above (Production + Preview), `vercel.json` schedules `GET /api/prices/refresh` at **22:00 UTC Mon–Fri**. That is after the US close in both EST and EDT, and 05:00 in Bangkok. Supabase Auth needs the site URL and `/auth/callback` redirect URLs for production, previews and localhost (used by the link-email confirmation), and **Secure email change** turned off, because username-only accounts sit on a placeholder email that can't receive the old-address confirmation. `GET /api/health` is a public liveness check.
 
 ## Roadmap
 
