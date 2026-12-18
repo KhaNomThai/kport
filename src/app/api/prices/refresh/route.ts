@@ -1,7 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { type NextRequest, NextResponse } from "next/server";
 import { computePositions } from "@/lib/calc";
-import { listTransactions, toTransaction } from "@/lib/data/transactions";
+import { listLedgers } from "@/lib/data/transactions";
 import { refreshPrices } from "@/lib/prices/refresh";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -28,18 +28,14 @@ function isCron(request: NextRequest): boolean {
   return given.length === expected.length && timingSafeEqual(given, expected);
 }
 
-async function allHeldSymbols(): Promise<string[]> {
-  const { data, error } = await createAdminClient()
-    .from("transactions")
-    .select("*");
-  if (error) throw new Error(error.message);
-  const byUser = Map.groupBy(data, (r) => r.user_id);
-  return [
-    ...new Set(
-      [...byUser.values()].flatMap((rows) => held(rows.map(toTransaction))),
-    ),
-  ];
-}
+/** Held symbols across `ledgers` (one per portfolio). */
+const heldIn = (ledgers: Map<string, Transaction[]>) => [
+  ...new Set([...ledgers.values()].flatMap(held)),
+];
+
+// The secret key bypasses RLS: every user's portfolios.
+const allHeldSymbols = async () =>
+  heldIn(await listLedgers(createAdminClient()));
 
 async function run(symbols: () => Promise<string[]>) {
   try {
@@ -65,5 +61,5 @@ export async function POST(request: NextRequest) {
   const db = await createClient();
   const { data } = await db.auth.getClaims();
   if (!data?.claims) return unauthorized();
-  return run(async () => held(await listTransactions(db)));
+  return run(async () => heldIn(await listLedgers(db)));
 }
