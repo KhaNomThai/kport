@@ -9,10 +9,10 @@ export default function Home() {
         transaction ledger and viewed in Thai baht.
       </p>
       <Link
-        href="/dashboard"
+        href="/portfolios"
         className="bg-accent w-fit rounded-md px-4 py-2 font-medium text-white hover:opacity-90 dark:text-black"
       >
-        Open dashboard
+        Open portfolios
       </Link>
     </main>
   );

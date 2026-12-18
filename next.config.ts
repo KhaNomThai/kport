@@ -28,6 +28,14 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // Pre-multi-portfolio URLs (bookmarks, old links) land on the overview.
+  async redirects() {
+    return ["/dashboard", "/transactions", "/import"].map((source) => ({
+      source,
+      destination: "/portfolios",
+      permanent: false,
+    }));
+  },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

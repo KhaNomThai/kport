@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import { useParams } from "next/navigation";
 import { useState, useTransition } from "react";
-import { fmt } from "@/app/transactions/format";
+import { fmt } from "@/lib/format";
 import type { RowStatus } from "@/lib/import/preview";
 import {
   type ImportPreview,
@@ -29,6 +30,7 @@ export function ImportView() {
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [result, setResult] = useState<ImportResult | null>(null);
   const [pending, start] = useTransition();
+  const { id: portfolioId } = useParams<{ id: string }>();
 
   const onFile = (file: File | undefined) => {
     setPreview(null);
@@ -37,12 +39,13 @@ export function ImportView() {
     start(async () => {
       const csv = await file.text();
       setText(csv);
-      setPreview(await previewImport(csv));
+      setPreview(await previewImport(portfolioId, csv));
     });
   };
 
   const onImport = () =>
-    text !== null && start(async () => setResult(await commitImport(text)));
+    text !== null &&
+    start(async () => setResult(await commitImport(portfolioId, text)));
 
   const count = (s: RowStatus) =>
     preview?.ok && preview.format !== "tickers"
@@ -197,7 +200,7 @@ export function ImportView() {
                   : `Imported ${result.inserted} transactions, skipped ${result.skipped}.`}
               </p>
               <Link
-                href="/dashboard"
+                href={`/portfolios/${portfolioId}`}
                 className="text-accent mt-2 inline-block hover:underline"
               >
                 Go to dashboard →

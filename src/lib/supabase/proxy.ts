@@ -3,7 +3,7 @@ import { type NextRequest, NextResponse } from "next/server";
 import { supabaseEnv } from "./env";
 
 /** Pages that need a signed-in user. Everything else (/, /login, /signup, /auth/*) is public. */
-const PROTECTED = ["/dashboard", "/transactions", "/import", "/account"];
+const PROTECTED = ["/portfolios", "/account"];
 
 const isProtected = (path: string) =>
   PROTECTED.some((p) => path === p || path.startsWith(`${p}/`));
@@ -47,7 +47,7 @@ export async function updateSession(request: NextRequest) {
     return redirectKeepingCookies(request, response, "/login");
   }
   if (signedIn && (path === "/login" || path === "/signup")) {
-    return redirectKeepingCookies(request, response, "/dashboard");
+    return redirectKeepingCookies(request, response, "/portfolios");
   }
   return response;
 }

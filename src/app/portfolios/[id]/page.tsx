@@ -1,7 +1,5 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { SignOutButton } from "@/components/sign-out-button";
-import { ExportMenu } from "@/components/export-menu";
 import { loadPortfolio } from "@/lib/data/portfolio";
 import { createClient } from "@/lib/supabase/server";
 import { HoldingsTable } from "./holdings-table";
@@ -18,37 +16,22 @@ import {
 
 const link = "text-accent text-sm hover:underline";
 
-export default function DashboardPage() {
+export default function DashboardPage({
+  params,
+}: PageProps<"/portfolios/[id]">) {
   return (
-    <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-4 py-8 sm:px-6">
-      <header className="flex flex-wrap items-center justify-between gap-4">
-        <nav className="flex items-baseline gap-4">
-          <h1 className="text-2xl font-semibold">Dashboard</h1>
-          <Link href="/transactions" className={link}>
-            Transactions
-          </Link>
-          <Link href="/import" className={link}>
-            Import
-          </Link>
-          <Link href="/account" className={link}>
-            Account
-          </Link>
-        </nav>
-        <div className="flex items-center gap-2">
-          <ExportMenu />
-          <SignOutButton />
-        </div>
-      </header>
-      {/* Data reads cookies (the user's session), so it must stream inside Suspense. */}
-      <Suspense fallback={<p className="text-muted">Loading portfolio…</p>}>
-        <Dashboard />
-      </Suspense>
-    </main>
+    /* Data reads cookies (the user's session), so it must stream inside Suspense. */
+    <Suspense fallback={<p className="text-muted">Loading portfolio…</p>}>
+      <Dashboard params={params} />
+    </Suspense>
   );
 }
 
-async function Dashboard() {
-  const data = await loadPortfolio(await createClient());
+async function Dashboard({
+  params,
+}: Pick<PageProps<"/portfolios/[id]">, "params">) {
+  const { id } = await params;
+  const data = await loadPortfolio(await createClient(), id);
 
   if (!data)
     return (
@@ -59,10 +42,10 @@ async function Dashboard() {
           one, or import a CSV exported from your spreadsheet.
         </p>
         <div className="flex gap-4">
-          <Link href="/transactions" className={link}>
+          <Link href={`/portfolios/${id}/transactions`} className={link}>
             Add a transaction
           </Link>
-          <Link href="/import" className={link}>
+          <Link href={`/portfolios/${id}/import`} className={link}>
             Import CSV
           </Link>
         </div>

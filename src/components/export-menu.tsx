@@ -7,7 +7,7 @@ const ITEMS: [type: string, label: string][] = [
   ["json", "Backup (.json)"],
 ];
 
-export function ExportMenu() {
+export function ExportMenu({ portfolioId }: { portfolioId: string }) {
   return (
     <details className="relative">
       <summary className="border-border hover:bg-card cursor-pointer list-none rounded-md border px-3 py-1.5 text-sm [&::-webkit-details-marker]:hidden">
@@ -17,7 +17,7 @@ export function ExportMenu() {
         {ITEMS.map(([type, label]) => (
           <li key={type}>
             <a
-              href={`/api/export?type=${type}`}
+              href={`/api/export?type=${type}&portfolio=${portfolioId}`}
               download
               className="hover:bg-card focus-visible:bg-card block px-3 py-1.5"
             >

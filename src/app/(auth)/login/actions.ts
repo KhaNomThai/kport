@@ -46,7 +46,7 @@ export async function signIn(
   const { error } = await supabase.auth.signInWithPassword({ email, password });
   if (error) return error.status === 429 ? { error: error.message } : BAD_LOGIN;
 
-  redirect("/dashboard");
+  redirect("/portfolios");
 }
 
 const SignUp = z.object({ username: Username, password: Password });
@@ -92,5 +92,5 @@ export async function signUp(
   // RLS scopes this to the new user; user_id defaults to auth.uid().
   await supabase.from("portfolios").insert({ name: "MyPort" });
 
-  redirect("/dashboard");
+  redirect("/portfolios");
 }

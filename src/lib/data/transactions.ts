@@ -52,34 +52,37 @@ function check<T>({
   return data as NonNullable<T>;
 }
 
-/** Newest first. */
-export async function listTransactions(db: Db): Promise<Transaction[]> {
+/**
+ * Newest first. One portfolio's ledger, or every portfolio of the user when
+ * portfolioId is omitted (only for "which symbols are held", never for maths:
+ * average cost is per portfolio).
+ */
+export async function listTransactions(
+  db: Db,
+  portfolioId?: string,
+): Promise<Transaction[]> {
+  let query = db.from("transactions").select("*");
+  if (portfolioId) query = query.eq("portfolio_id", portfolioId);
   const rows = check(
-    await db
-      .from("transactions")
-      .select("*")
+    await query
       .order("trade_date", { ascending: false })
       .order("created_at", { ascending: false }),
   );
   return rows.map(toTransaction);
 }
 
-/** shortcut: one portfolio per user (MyPort); take a portfolio id once multi-portfolio exists. */
-async function defaultPortfolioId(db: Db): Promise<string> {
-  const row = check(
+// Writes need no ownership check here: the composite FK (portfolio_id, user_id)
+// with user_id = auth.uid() rejects a row aimed at someone else's portfolio.
+export async function createTransaction(
+  db: Db,
+  portfolioId: string,
+  t: TxWrite,
+): Promise<void> {
+  check(
     await db
-      .from("portfolios")
-      .select("id")
-      .order("created_at")
-      .limit(1)
-      .single(),
+      .from("transactions")
+      .insert({ ...toRow(t), portfolio_id: portfolioId }),
   );
-  return row.id;
-}
-
-export async function createTransaction(db: Db, t: TxWrite): Promise<void> {
-  const portfolio_id = await defaultPortfolioId(db);
-  check(await db.from("transactions").insert({ ...toRow(t), portfolio_id }));
 }
 
 export async function updateTransaction(
@@ -131,15 +134,15 @@ export async function upsertSecurities(
 }
 
 /**
- * Batch insert of imported rows. unique (user_id, import_hash) makes a repeat
- * (or a double-click) a no-op. Returns the ids actually inserted.
+ * Batch insert of imported rows. unique (portfolio_id, import_hash) makes a
+ * repeat (or a double-click) a no-op. Returns the ids actually inserted.
  */
 export async function insertImported(
   db: Db,
+  portfolio_id: string,
   rows: (TxWrite & { importHash: string })[],
 ): Promise<string[]> {
   if (rows.length === 0) return [];
-  const portfolio_id = await defaultPortfolioId(db);
   const inserted = check(
     await db
       .from("transactions")
@@ -149,7 +152,7 @@ export async function insertImported(
           portfolio_id,
           import_hash: r.importHash,
         })),
-        { onConflict: "user_id,import_hash", ignoreDuplicates: true },
+        { onConflict: "portfolio_id,import_hash", ignoreDuplicates: true },
       )
       .select("id"),
   );

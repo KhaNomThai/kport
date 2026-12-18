@@ -15,13 +15,28 @@ type Db = Awaited<ReturnType<typeof createClient>>;
 export const bangkokToday = () =>
   new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Bangkok" });
 
+export interface PortfolioRef {
+  id: string;
+  name: string;
+}
+
+/** The user's portfolios, oldest first (RLS scopes the query). */
+export async function listPortfolios(db: Db): Promise<PortfolioRef[]> {
+  const { data, error } = await db
+    .from("portfolios")
+    .select("id, name")
+    .order("created_at");
+  if (error) throw new Error(error.message);
+  return data;
+}
+
 /**
- * Everything the dashboard and the exports show, computed once from the ledger.
- * null when the user has no transactions yet.
+ * Everything one portfolio's dashboard and exports show, computed once from
+ * its ledger. null when the portfolio has no transactions yet.
  */
-export async function loadPortfolio(db: Db) {
+export async function loadPortfolio(db: Db, portfolioId: string) {
   const [ledger, securities, manual, fx] = await Promise.all([
-    listTransactions(db),
+    listTransactions(db, portfolioId),
     listSecurities(db),
     listManualPrices(db),
     getUsdThbRate(db),

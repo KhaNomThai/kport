@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { z } from "zod";
 import {
   createTransaction,
   deleteTransaction as deleteRow,
@@ -22,11 +23,10 @@ import {
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
 
-// Pages whose numbers come from the ledger.
-function revalidateLedgerPages() {
-  revalidatePath("/transactions");
-  revalidatePath("/dashboard");
-}
+// Every page under /portfolios shows numbers from a ledger.
+const revalidateLedgerPages = () => revalidatePath("/portfolios", "layout");
+
+const PortfolioId = z.uuid();
 
 const fail = (error: string): ActionResult => ({ ok: false, error });
 const firstIssue = (e: { issues: { message: string }[] }) =>
@@ -45,6 +45,8 @@ export async function saveTransaction(
   if (!parsed.success) return fail(firstIssue(parsed.error));
   const input = parsed.data;
   const id = fields.id;
+  const portfolioId = PortfolioId.safeParse(fields.portfolioId);
+  if (!portfolioId.success) return fail("Unknown portfolio.");
 
   const db = await createClient();
   const { data: claims } = await db.auth.getClaims();
@@ -53,7 +55,7 @@ export async function saveTransaction(
   try {
     // shortcut: read-check-write isn't atomic, so two tabs saving at once could
     // slip an oversell past; move the check into a Postgres function if that matters.
-    const ledger = await listTransactions(db);
+    const ledger = await listTransactions(db, portfolioId.data);
     if (id && !ledger.some((t) => t.id === id))
       return fail("Transaction not found.");
     const change: LedgerChange = {
@@ -76,7 +78,7 @@ export async function saveTransaction(
     }
 
     if (id) await updateTransaction(db, id, input);
-    else await createTransaction(db, input);
+    else await createTransaction(db, portfolioId.data, input);
   } catch (e) {
     return fail(
       e instanceof Error ? e.message : "Could not save the transaction.",
@@ -87,10 +89,15 @@ export async function saveTransaction(
   return { ok: true };
 }
 
-export async function deleteTransaction(id: string): Promise<ActionResult> {
+export async function deleteTransaction(
+  portfolioId: string,
+  id: string,
+): Promise<ActionResult> {
+  if (!PortfolioId.safeParse(portfolioId).success)
+    return fail("Unknown portfolio.");
   const db = await createClient();
   try {
-    const ledger = await listTransactions(db);
+    const ledger = await listTransactions(db, portfolioId);
     if (!ledger.some((t) => t.id === id)) return fail("Transaction not found.");
     const problem = checkLedgerChange(ledger, { kind: "delete", id });
     if (problem) return fail(problem);

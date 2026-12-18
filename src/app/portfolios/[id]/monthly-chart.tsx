@@ -9,7 +9,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { fmt } from "@/app/transactions/format";
+import { fmt } from "@/lib/format";
 import type { MonthlyInvested } from "@/types/portfolio";
 
 /** "2025-03" → "Mar 25". Built from the parts so no timezone can shift the month. */

@@ -1,6 +1,6 @@
 // Static dashboard sections: Server Components, so they ship no JavaScript.
 import type { ReactNode } from "react";
-import { fmt, fmtPct, fmtSigned, tone } from "@/app/transactions/format";
+import { fmt, fmtPct, fmtSigned, tone } from "@/lib/format";
 import type {
   AllocationSlice,
   Holding,
