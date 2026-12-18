@@ -10,7 +10,8 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "format": "prettier --write ."
+    "format": "prettier --write .",
+    "coverage": "vitest run --coverage"
   },
   "dependencies": {
     "decimal.js": "^10.6.0",
