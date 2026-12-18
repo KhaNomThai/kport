@@ -93,6 +93,7 @@ flowchart LR
 | `…/[id]/import`       | Page + Server Actions      | อัปโหลดไฟล์ → preview → commit                                            | ใช่                                           |
 | `/quote/[symbol]`     | Page                       | ข้อมูลหุ้น: ราคา, stats, about, ข่าว, position ในแต่ละพอร์ต, ปุ่ม Add       | ใช่                                           |
 | `/api/search`         | Route Handler (GET)        | `?q=` ค้นหาหุ้น/ETF ตลาด US, 5 ผลแรกมีราคา (ใช้กับช่องค้นหา)               | ใช่                                           |
+| `/api/chart`          | Route Handler (GET)        | `?symbol=&range=1D…5Y` ราคาย้อนหลังจาก Twelve Data ให้กราฟในหน้าหุ้น       | ใช่                                           |
 | `/api/security`       | Route Handler (GET)        | `?symbol=` ชื่อ/ประเภท/sector/exchange + ราคาล่าสุด ไว้เติมฟอร์ม           | ใช่                                           |
 | `/api/prices/refresh` | Route Handler (GET/POST)   | POST จากผู้ใช้: refresh symbol ของตัวเอง / GET จาก cron: refresh ทุก symbol | session หรือ `CRON_SECRET`                    |
 | `/api/export`         | Route Handler (GET)        | สร้างไฟล์ xlsx / csv / json ของพอร์ตเดียว `?type=…&portfolio=<id>`        | ใช่                                           |
@@ -163,6 +164,7 @@ Zod validate input → โหลด ledger ทั้งหมด → ลอง�
 | CSV        | **PapaParse**                                  | 5.7                          | parse CSV ที่มี quote, comma และแถวว่าง                                                        |
 | Excel      | **SheetJS (xlsx)**                             | 0.20.3 (จาก CDN ของ SheetJS) | ตัวบน npm ค้างที่ 0.18.5 และมี security advisory จึงติดตั้งจาก CDN ทางการ                       |
 | ราคาหุ้น   | **Finnhub** quote API                          | —                            | free tier 60 calls/นาที มี price และ previous close                                            |
+| กราฟราคา   | **Twelve Data** time_series                    | —                            | free 8 calls/นาที, 800/วัน มีทั้ง intraday และรายวัน (candle ของ Finnhub ต้องเสียเงิน)            |
 | ค่าเงิน    | **Frankfurter** API                            | —                            | ฟรีและไม่ต้องใช้ key ใช้อัตรา ECB                                                              |
 | Testing    | **Vitest** + coverage-v8                       | 5.1                          | เร็วและใช้ config ร่วมกับ TypeScript ได้                                                       |
 | Quality    | **ESLint** (eslint-config-next), **Prettier**  | 10 / 3.10                    | lint และ format ให้เหมือนกันทั้ง repo                                                          |
@@ -237,6 +239,7 @@ README มีตัวอย่างที่คำนวณด้วยมื�
 ไฟล์อยู่ที่ `src/lib/prices/`
 
 - `finnhub.ts`: `getQuote`, `searchSymbols`, `getProfile`, `getMetrics`, `getNews` แต่ละตัวมี parser แยก (`parseSearch` ฯลฯ) ที่ test ด้วย fixture JSON ได้ ถ้าเจอ 429 จะโยน `RateLimitError`
+- `twelvedata.ts`: `getTimeSeries` (ราคาย้อนหลังสำหรับกราฟ เพราะ candle ของ Finnhub ต้องเสียเงิน) และ `sliceRange` ตัดช่วง 1D/5D/1M/6M/YTD/1Y/5Y โดยนับย้อนจากวันทำการล่าสุดในข้อมูล ไม่ใช่จากวันนี้ (วันหยุดจะได้ยังเห็นข้อมูลครบ) ช่วงรายวันเริ่มที่ราคาปิดก่อนช่วงหนึ่งวัน เพื่อใช้เป็นฐานคิด % change
 - `market.ts`: ครอบฟังก์ชันข้างบนด้วย `"use cache"` ของ Next.js (เปิด `cacheComponents` อยู่แล้ว) แคชใช้ร่วมกันทุก user และไม่แคช error: ผลค้นหา, profile และ metrics เก็บ 1 วัน, ข่าว 30 นาที, quote ของหน้าหุ้น/ช่องค้นหา 5 นาที (ส่วน Dashboard ยังใช้ตาราง `quotes` เหมือนเดิม) ใช้ "use cache" แทนตารางใหม่ เพราะข้อมูลพวกนี้ไม่ใช่ข้อมูลของผู้ใช้ หายไปก็แค่ดึงใหม่
 - `fx.ts`: `getUsdThb()` ดึงอัตราจาก Frankfurter
 - `cache.ts`: `isFresh` และ `staleSymbols` ถือว่าราคาที่ดึงมาไม่ถึง **15 นาที**ยังใช้ได้
@@ -430,5 +433,6 @@ next.config.ts           security headers
 | 13   | สมัคร/login ด้วย username + password              | #25             |
 | 14   | หลายพอร์ต                                        | #26             |
 | 15   | ค้นหาหุ้น + หน้าหุ้น `/quote/[symbol]`             | #27             |
+| 16   | กราฟราคาย้อนหลัง (Twelve Data)                    | #28             |
 
 PR #13–#20 เคยตั้ง base เป็น branch ของ step ก่อนหน้า งานจึงไป merge อยู่ที่ branch นั้นแทน `main` ปัญหานี้แก้แล้วใน PR #21 ที่ merge ทั้งหมดเข้า `main` ตั้งแต่นั้นมา PR ทุกตัวตั้ง base เป็น `main`
