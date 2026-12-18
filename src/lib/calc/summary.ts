@@ -62,3 +62,36 @@ export function computeSummary(
     allocationByAssetType: allocate(holdings, (h) => h.assetType),
   };
 }
+
+export interface CombinedTotals {
+  valueThb: number;
+  costThb: number;
+  unrealizedThb: number;
+  realizedThb: number;
+  todayThb: number;
+  todayPct: number;
+  returnThbPct: number;
+}
+
+/**
+ * Totals across portfolios. Each portfolio keeps its own average cost, so the
+ * totals are sums of per-portfolio summaries, not one replay of all trades
+ * mixed together (that would blend the average costs and move realized gains).
+ */
+export function combineSummaries(
+  list: readonly PortfolioSummary[],
+): CombinedTotals {
+  const valueThb = sum(list, (s) => s.valueThb);
+  const costThb = sum(list, (s) => s.costThb);
+  const todayThb = sum(list, (s) => s.todayThb);
+  const unrealizedThb = sum(list, (s) => s.unrealizedThb);
+  return {
+    valueThb: valueThb.toNumber(),
+    costThb: costThb.toNumber(),
+    unrealizedThb: unrealizedThb.toNumber(),
+    realizedThb: sum(list, (s) => s.realizedThb).toNumber(),
+    todayThb: todayThb.toNumber(),
+    todayPct: safeDiv(todayThb, valueThb.sub(todayThb)).toNumber(),
+    returnThbPct: safeDiv(unrealizedThb, costThb).toNumber(),
+  };
+}
