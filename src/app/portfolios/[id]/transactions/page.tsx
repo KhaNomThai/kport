@@ -48,7 +48,7 @@ async function Ledger({
         >
           <p className="font-medium">
             This ledger has a problem. Edit or delete the transaction below to
-            fix it; the dashboard stays empty until then.
+            fix it; until then the dashboard can&apos;t show its numbers.
           </p>
           <ul className="mt-1 list-disc pl-5">
             {errors.map((e) => (
