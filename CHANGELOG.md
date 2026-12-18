@@ -5,7 +5,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
-Planned for 0.2.0: see [docs/ROADMAP-v0.2.0.md](docs/ROADMAP-v0.2.0.md).
+## [0.2.0] - 2026-12-18
+
+Open sign-up, multiple portfolios, stock search, quote pages and price charts. The plan is in [docs/ROADMAP-v0.2.0.md](docs/ROADMAP-v0.2.0.md).
 
 ### Added
 
@@ -23,6 +25,10 @@ Planned for 0.2.0: see [docs/ROADMAP-v0.2.0.md](docs/ROADMAP-v0.2.0.md).
 ### Removed
 
 - Magic-link login.
+
+### Fixed
+
+- README screenshots now exist (`docs/screenshots/`).
 
 ## [0.1.0] - 2026-12-18
 
@@ -44,5 +50,6 @@ First MVP: it replaces the "Portfolio Tracker" Google Sheet, live at [kport.kula
 
 - Same-day trades replay BUYs before SELLs, so a buy and a sell on one day no longer report a false oversell.
 
-[Unreleased]: https://github.com/KhaNomThai/kport/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/KhaNomThai/kport/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/KhaNomThai/kport/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/KhaNomThai/kport/releases/tag/v0.1.0
