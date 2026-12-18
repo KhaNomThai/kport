@@ -2,13 +2,11 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { LedgerChangedError } from "@/lib/data/conflict";
 import {
-  createTransaction,
-  deleteTransaction as deleteRow,
   listSecurities,
-  listTransactions,
-  updateTransaction,
   upsertSecurity,
+  withLedger,
 } from "@/lib/data/transactions";
 import { createClient } from "@/lib/supabase/server";
 import {
@@ -29,6 +27,9 @@ const revalidateLedgerPages = () => revalidatePath("/portfolios", "layout");
 const PortfolioId = z.uuid();
 
 const fail = (error: string): ActionResult => ({ ok: false, error });
+const OK: ActionResult = { ok: true };
+// Shown only after several rounds lost to another tab's saves.
+const BUSY = "This portfolio changed while saving. Try again.";
 const firstIssue = (e: { issues: { message: string }[] }) =>
   e.issues[0]?.message ?? "Invalid input.";
 
@@ -52,42 +53,46 @@ export async function saveTransaction(
   const { data: claims } = await db.auth.getClaims();
   if (!claims) return fail("Your session has expired. Sign in again.");
 
+  let result: ActionResult;
   try {
-    // shortcut: read-check-write isn't atomic, so two tabs saving at once could
-    // slip an oversell past; move the check into a Postgres function if that matters.
-    const ledger = await listTransactions(db, portfolioId.data);
-    const existing = id ? ledger.find((t) => t.id === id) : undefined;
-    if (id && !existing) return fail("Transaction not found.");
-    const change: LedgerChange = {
-      kind: "upsert",
-      // An edit keeps its place in the day (seq); a new row goes last.
-      tx: { id: id ?? "new", seq: existing?.seq, ...input },
-    };
-    const problem = checkLedgerChange(ledger, change);
-    if (problem) return fail(problem);
+    result = await withLedger(db, portfolioId.data, async (ledger, write) => {
+      const existing = id ? ledger.find((t) => t.id === id) : undefined;
+      if (id && !existing) return fail("Transaction not found.");
+      const change: LedgerChange = {
+        kind: "upsert",
+        // An edit keeps its place in the day (seq); a new row goes last.
+        tx: { id: id ?? "new", seq: existing?.seq, ...input },
+      };
+      const problem = checkLedgerChange(ledger, change);
+      if (problem) return fail(problem);
 
-    // New symbol: the form sent the security fields too.
-    if (fields.assetType) {
-      const known = (await listSecurities(db)).some(
-        (s) => s.symbol === input.symbol,
-      );
-      if (!known) {
-        const sec = SecurityInput.safeParse(fields);
-        if (!sec.success) return fail(firstIssue(sec.error));
-        await upsertSecurity(db, { symbol: input.symbol, ...sec.data });
+      // New symbol: the form sent the security fields too.
+      if (fields.assetType) {
+        const known = (await listSecurities(db)).some(
+          (s) => s.symbol === input.symbol,
+        );
+        if (!known) {
+          const sec = SecurityInput.safeParse(fields);
+          if (!sec.success) return fail(firstIssue(sec.error));
+          await upsertSecurity(db, { symbol: input.symbol, ...sec.data });
+        }
       }
-    }
 
-    if (id) await updateTransaction(db, id, input);
-    else await createTransaction(db, portfolioId.data, input);
+      await write({ rows: [{ id, ...input }] });
+      return OK;
+    });
   } catch (e) {
     // Database details stay in the server log, not in the browser.
     console.error("saveTransaction failed", e);
-    return fail("Could not save the transaction. Try again.");
+    return fail(
+      e instanceof LedgerChangedError
+        ? BUSY
+        : "Could not save the transaction. Try again.",
+    );
   }
 
-  revalidateLedgerPages();
-  return { ok: true };
+  if (result.ok) revalidateLedgerPages();
+  return result;
 }
 
 export async function deleteTransaction(
@@ -97,16 +102,24 @@ export async function deleteTransaction(
   if (!PortfolioId.safeParse(portfolioId).success)
     return fail("Unknown portfolio.");
   const db = await createClient();
+  let result: ActionResult;
   try {
-    const ledger = await listTransactions(db, portfolioId);
-    if (!ledger.some((t) => t.id === id)) return fail("Transaction not found.");
-    const problem = checkLedgerChange(ledger, { kind: "delete", id });
-    if (problem) return fail(problem);
-    await deleteRow(db, id);
+    result = await withLedger(db, portfolioId, async (ledger, write) => {
+      if (!ledger.some((t) => t.id === id))
+        return fail("Transaction not found.");
+      const problem = checkLedgerChange(ledger, { kind: "delete", id });
+      if (problem) return fail(problem);
+      await write({ deleteIds: [id] });
+      return OK;
+    });
   } catch (e) {
     console.error("deleteTransaction failed", e);
-    return fail("Could not delete the transaction. Try again.");
+    return fail(
+      e instanceof LedgerChangedError
+        ? BUSY
+        : "Could not delete the transaction. Try again.",
+    );
   }
-  revalidateLedgerPages();
-  return { ok: true };
+  if (result.ok) revalidateLedgerPages();
+  return result;
 }

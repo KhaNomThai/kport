@@ -2,13 +2,12 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { validateTransactions } from "@/lib/calc";
+import { LedgerChangedError } from "@/lib/data/conflict";
 import {
-  deleteTransactions,
-  insertImported,
   listSecurities,
   listTransactions,
   upsertSecurities,
+  withLedger,
 } from "@/lib/data/transactions";
 import { setManualPrice } from "@/lib/data/prices";
 import { type CsvFormat, parseImportCsv } from "@/lib/import/parse";
@@ -42,7 +41,7 @@ async function load(portfolioId: string, text: string) {
   const db = await createClient();
   const parsed = parseImportCsv(text);
   if (parsed.format === null) throw new ImportError(parsed.error);
-  return { db, parsed, ledger: await listTransactions(db, portfolioId) };
+  return { db, parsed };
 }
 
 const revalidateLedgerPages = () => revalidatePath("/portfolios", "layout");
@@ -50,6 +49,8 @@ const revalidateLedgerPages = () => revalidatePath("/portfolios", "layout");
 /** Our own messages as is; database details stay in the server log. */
 function message(e: unknown) {
   if (e instanceof ImportError) return e.message;
+  if (e instanceof LedgerChangedError)
+    return "This portfolio changed during the import; nothing was imported. Try again.";
   console.error("import failed", e);
   return "Import failed. Try again.";
 }
@@ -59,8 +60,9 @@ export async function previewImport(
   text: string,
 ): Promise<ImportPreview> {
   try {
-    const { parsed, ledger } = await load(portfolioId, text);
+    const { db, parsed } = await load(portfolioId, text);
     if (parsed.format === "tickers") return { ok: true, ...parsed };
+    const ledger = await listTransactions(db, portfolioId);
     return {
       ok: true,
       format: parsed.format,
@@ -77,7 +79,7 @@ export async function commitImport(
   text: string,
 ): Promise<ImportResult> {
   try {
-    const { db, parsed, ledger } = await load(portfolioId, text);
+    const { db, parsed } = await load(portfolioId, text);
 
     if (parsed.format === "tickers") {
       // Keep a name the user already has; "What it is" only fills a missing one.
@@ -100,28 +102,23 @@ export async function commitImport(
       };
     }
 
-    const preview = buildPreview(parsed.rows, ledger);
-    const fresh = preview.filter((p) => p.status === "new");
-    const ids = await insertImported(
+    // buildPreview leaves out any row that would break the ledger, and the
+    // version check in write_ledger makes sure it is still that ledger when
+    // the rows go in (all of them in one transaction, or none).
+    const { preview, fresh, inserted } = await withLedger(
       db,
       portfolioId,
-      fresh.map((p) => ({ ...p.tx!, importHash: p.hash! })),
+      async (ledger, write) => {
+        const preview = buildPreview(parsed.rows, ledger);
+        const fresh = preview.filter((p) => p.status === "new");
+        const inserted = fresh.length
+          ? await write({
+              rows: fresh.map((p) => ({ ...p.tx!, importHash: p.hash! })),
+            })
+          : 0;
+        return { preview, fresh, inserted };
+      },
     );
-
-    // Safety net: if the ledger changed between preview and insert, undo this
-    // batch. Only errors the import added count: an already-broken row shows
-    // on the Transactions page and shouldn't block every import.
-    const broken = new Set(
-      validateTransactions(ledger).map((e) => e.transactionId),
-    );
-    const after = validateTransactions(await listTransactions(db, portfolioId));
-    if (after.some((e) => !broken.has(e.transactionId))) {
-      await deleteTransactions(db, ids);
-      return {
-        ok: false,
-        error: "Import would make the ledger invalid; nothing was imported.",
-      };
-    }
 
     // New symbols get a basic record; existing ones keep the user's sector/type.
     const bySymbol = new Map<string, Security>();
@@ -146,8 +143,8 @@ export async function commitImport(
     revalidateLedgerPages();
     return {
       ok: true,
-      inserted: ids.length,
-      skipped: preview.length - ids.length,
+      inserted,
+      skipped: preview.length - inserted,
       securities:
         parsed.format === "backup" ? parsed.securities.length : bySymbol.size,
     };
