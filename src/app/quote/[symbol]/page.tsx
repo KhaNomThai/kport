@@ -159,7 +159,7 @@ async function Quote({ params }: Pick<PageProps<"/quote/[symbol]">, "params">) {
               <dd className="text-right">{profile.country || "—"}</dd>
               <dt className="text-muted">IPO date</dt>
               <dd className="text-right">{profile.ipo || "—"}</dd>
-              {profile.weburl.startsWith("https://") && (
+              {profile.weburl && (
                 <>
                   <dt className="text-muted">Website</dt>
                   <dd className="truncate text-right">
