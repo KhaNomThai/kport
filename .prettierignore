@@ -1,0 +1,7 @@
+.next
+node_modules
+package-lock.json
+coverage
+docs
+CLAUDE.md
+AGENTS.md
