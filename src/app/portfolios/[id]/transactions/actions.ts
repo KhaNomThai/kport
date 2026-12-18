@@ -81,9 +81,9 @@ export async function saveTransaction(
     if (id) await updateTransaction(db, id, input);
     else await createTransaction(db, portfolioId.data, input);
   } catch (e) {
-    return fail(
-      e instanceof Error ? e.message : "Could not save the transaction.",
-    );
+    // Database details stay in the server log, not in the browser.
+    console.error("saveTransaction failed", e);
+    return fail("Could not save the transaction. Try again.");
   }
 
   revalidateLedgerPages();
@@ -104,9 +104,8 @@ export async function deleteTransaction(
     if (problem) return fail(problem);
     await deleteRow(db, id);
   } catch (e) {
-    return fail(
-      e instanceof Error ? e.message : "Could not delete the transaction.",
-    );
+    console.error("deleteTransaction failed", e);
+    return fail("Could not delete the transaction. Try again.");
   }
   revalidateLedgerPages();
   return { ok: true };

@@ -33,10 +33,8 @@ export async function saveManualPrice(
       prevClose: prevClose ?? null,
     });
   } catch (e) {
-    return {
-      ok: false,
-      error: e instanceof Error ? e.message : "Could not save.",
-    };
+    console.error("saveManualPrice failed", e);
+    return { ok: false, error: "Could not save the price. Try again." };
   }
   revalidatePath("/portfolios", "layout");
   return { ok: true };
@@ -48,10 +46,8 @@ export async function removeManualPrice(
   try {
     await clearManualPrice(await createClient(), symbol);
   } catch (e) {
-    return {
-      ok: false,
-      error: e instanceof Error ? e.message : "Could not clear.",
-    };
+    console.error("removeManualPrice failed", e);
+    return { ok: false, error: "Could not clear the price. Try again." };
   }
   revalidatePath("/portfolios", "layout");
   return { ok: true };

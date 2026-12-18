@@ -31,10 +31,7 @@ async function run(symbols: () => Promise<string[]>) {
     return NextResponse.json(await refreshPrices(await symbols()));
   } catch (e) {
     console.error("price refresh failed", e);
-    return NextResponse.json(
-      { error: e instanceof Error ? e.message : "Refresh failed" },
-      { status: 500 },
-    );
+    return NextResponse.json({ error: "Refresh failed" }, { status: 500 });
   }
 }
 
