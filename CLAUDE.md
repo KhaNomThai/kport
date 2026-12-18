@@ -12,6 +12,7 @@ A detailed Thai overview (usage, architecture, data model, stack, ops, known lim
 - Before any git push, creating repos, or touching anything outside this folder, ask me first.
 - Never commit secrets. All keys live in .env.local (gitignored); keep .env.example updated with empty placeholders.
 - Use a feature branch per step (e.g. feat/step-04-calc-engine) and Conventional Commits (feat:, fix:, test:, chore:, docs:, refactor:). Commit in small logical pieces.
+- Code, migrations and config go through a PR (CI + Vercel preview must pass before merge, because main deploys straight to production). Docs-only changes (docs/, README, CHANGELOG, CLAUDE.md) may be committed and pushed straight to main.
 - If something in my instructions is wrong or there is a clearly better approach, tell me before doing it.
 
 ## Tech stack
