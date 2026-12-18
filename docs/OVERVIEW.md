@@ -399,7 +399,7 @@ next.config.ts           security headers
 
 - **Supabase Auth:** ต้องตั้ง Site URL เป็นโดเมน production และเพิ่ม Redirect URLs ของ production, preview (`https://kport-*-khanomthais-projects.vercel.app/**`) และ localhost รวมทั้งปิด **Secure email change** (บัญชีที่ใช้อีเมลแฝงรับอีเมลยืนยันฝั่งอีเมลเดิมไม่ได้)
 - **เช็คว่าเว็บยังทำงาน:** `curl https://kport.kulac.dev/api/health` ค่า `commit` ต้องตรงกับ commit ล่าสุดบน `main`
-- **แก้ schema:** สร้าง migration ใหม่ใน `supabase/migrations/` → `npx supabase db push` → `npm run db:types`
+- **แก้ schema:** สร้าง migration ใหม่ใน `supabase/migrations/` → `npx supabase db push --remote=gdciudjmuaymgwjzdhoc --dry-run` (ดูว่าจะรันไฟล์ไหน) → รันซ้ำโดยไม่ใส่ `--dry-run` → `npm run db:types` (Supabase CLI 3.x push ไปที่ local stack ถ้าไม่ใส่ `--remote`)
   ถ้าโค้ดใน PR ใช้คอลัมน์หรือ function ใหม่ ต้อง `db push` **ก่อน** merge (preview และ production ใช้ฐานข้อมูลเดียวกัน) migration ต้องเป็นแบบเพิ่มอย่างเดียว เพื่อให้โค้ดเก่ายังทำงานได้ระหว่างนั้น
 - **ออกเวอร์ชันใหม่:** เพิ่มหัวข้อใน `CHANGELOG.md` → merge → ติด tag `vX.Y.Z` บน `main` → สร้าง GitHub Release
 

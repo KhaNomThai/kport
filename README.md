@@ -132,7 +132,7 @@ npx supabase migration up        # applies supabase/migrations
 
 # B) Hosted Supabase project
 npx supabase link --project-ref <your-project-ref>
-npx supabase db push
+npx supabase db push --remote     # CLI 3.x targets the local stack unless --remote is given
 ```
 
 **Environment variables** (`.env.local`; see `.env.example` for notes):
