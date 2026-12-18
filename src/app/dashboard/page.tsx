@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Suspense } from "react";
 import { SignOutButton } from "@/components/sign-out-button";
 import { createClient } from "@/lib/supabase/server";
@@ -7,7 +8,15 @@ export default function DashboardPage() {
   return (
     <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-4 px-6 py-16">
       <header className="flex items-center justify-between gap-4">
-        <h1 className="text-2xl font-semibold">Dashboard</h1>
+        <div className="flex items-baseline gap-4">
+          <h1 className="text-2xl font-semibold">Dashboard</h1>
+          <Link
+            href="/transactions"
+            className="text-accent text-sm hover:underline"
+          >
+            Transactions
+          </Link>
+        </div>
         <SignOutButton />
       </header>
       <Suspense fallback={<p className="text-muted">Loading…</p>}>
