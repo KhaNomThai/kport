@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-19
+
+Fixes from a full code review: correct numbers for long ledgers and same-day trades, rate-limited sign-in, safer CSV and clearer errors.
+
 ### Added
 
 - **Rate limits:** at most 5 sign-ups an hour and 10 password checks (sign-in, email linking) per 5 minutes from one IP.
@@ -26,7 +30,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Quote page** no longer crashes on a malformed company website from Finnhub.
 - Database error details are no longer shown in the browser.
 - The overview loads all portfolios with one query per table, and the quote page reads only that symbol's trades.
-
 - **Quote page:** the "Your position" gain shows ฿, and on phones the table fits without sideways scrolling (shares and average cost show from tablet width up).
 
 ## [0.2.0] - 2026-12-18
@@ -74,6 +77,7 @@ First MVP: it replaces the "Portfolio Tracker" Google Sheet, live at [kport.kula
 
 - Same-day trades replay BUYs before SELLs, so a buy and a sell on one day no longer report a false oversell.
 
-[Unreleased]: https://github.com/KhaNomThai/kport/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/KhaNomThai/kport/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/KhaNomThai/kport/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/KhaNomThai/kport/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/KhaNomThai/kport/releases/tag/v0.1.0
