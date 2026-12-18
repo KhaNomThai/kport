@@ -1,26 +1,52 @@
 @import "tailwindcss";
 
+/*
+ * Design tokens as CSS variables. Components use the Tailwind names
+ * (bg-background, text-gain, ...), so switching theme only swaps these values.
+ * Dark mode follows the OS setting (prefers-color-scheme), Tailwind's default.
+ */
 :root {
   --background: #ffffff;
   --foreground: #171717;
-}
-
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --muted: #6b7280;
+  --card: #f9fafb;
+  --border: #e5e7eb;
+  --accent: #2563eb;
+  --gain: #16a34a;
+  --loss: #dc2626;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
     --background: #0a0a0a;
     --foreground: #ededed;
+    --muted: #9ca3af;
+    --card: #171717;
+    --border: #262626;
+    --accent: #60a5fa;
+    --gain: #4ade80;
+    --loss: #f87171;
   }
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-card: var(--card);
+  --color-border: var(--border);
+  --color-accent: var(--accent);
+  --color-gain: var(--gain);
+  --color-loss: var(--loss);
+  --font-sans: var(--font-plex-sans);
+}
+
+html {
+  /* Native form controls and scrollbars match the theme too. */
+  color-scheme: light dark;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
 }
