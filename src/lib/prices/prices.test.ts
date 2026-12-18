@@ -97,8 +97,23 @@ describe("cache age", () => {
       { symbol: "MSFT", fetched_at: ago(MAX_AGE_MS + 1) },
     ];
     expect(staleSymbols(["AAPL", "MSFT", "NVDA", "NVDA"], cached, now)).toEqual(
-      ["MSFT", "NVDA"],
+      ["NVDA", "MSFT"],
     );
+  });
+
+  it("staleSymbols puts never-fetched, then the oldest, first", () => {
+    // Runs refresh only the first 50: the daily cron must not redo the same ones.
+    const cached = [
+      { symbol: "A", fetched_at: ago(MAX_AGE_MS * 2) },
+      { symbol: "B", fetched_at: ago(MAX_AGE_MS * 9) },
+      { symbol: "C", fetched_at: ago(MAX_AGE_MS * 5) },
+    ];
+    expect(staleSymbols(["A", "B", "C", "D"], cached, now)).toEqual([
+      "D",
+      "B",
+      "C",
+      "A",
+    ]);
   });
 });
 
