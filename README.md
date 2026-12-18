@@ -133,6 +133,7 @@ npx supabase migration up        # applies supabase/migrations
 # B) Hosted Supabase project
 npx supabase link --project-ref <your-project-ref>
 npx supabase db push --remote     # CLI 3.x targets the local stack unless --remote is given
+# IPv4-only network? pass the Session pooler URL instead: --remote="postgresql://postgres.<ref>:<password>@<pooler-host>:5432/postgres"
 ```
 
 **Environment variables** (`.env.local`; see `.env.example` for notes):
