@@ -118,6 +118,25 @@ export type Database = {
         };
         Relationships: [];
       };
+      rate_limits: {
+        Row: {
+          hits: number;
+          key: string;
+          window_start: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          hits?: number;
+          key: string;
+          window_start?: string;
+        };
+        Update: {
+          hits?: number;
+          key?: string;
+          window_start?: string;
+        };
+        Relationships: [];
+      };
       securities: {
         Row: {
           asset_type: string;
@@ -156,6 +175,7 @@ export type Database = {
           portfolio_id: string;
           price_usd: number;
           quantity: number;
+          seq: number;
           symbol: string;
           trade_date: string;
           type: string;
@@ -173,6 +193,7 @@ export type Database = {
           portfolio_id: string;
           price_usd: number;
           quantity: number;
+          seq?: number;
           symbol: string;
           trade_date: string;
           type: string;
@@ -189,6 +210,7 @@ export type Database = {
           portfolio_id?: string;
           price_usd?: number;
           quantity?: number;
+          seq?: number;
           symbol?: string;
           trade_date?: string;
           type?: string;
@@ -211,7 +233,10 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
-      [_ in never]: never;
+      hit_rate_limit: {
+        Args: { p_key: string; p_max: number; p_window_seconds: number };
+        Returns: boolean;
+      };
     };
     Enums: {
       [_ in never]: never;

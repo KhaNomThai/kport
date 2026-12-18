@@ -3,14 +3,13 @@ import { Suspense } from "react";
 import { SignOutButton } from "@/components/sign-out-button";
 import { SymbolSearch } from "@/components/symbol-search";
 import { combineSummaries } from "@/lib/calc";
-import { listPortfolios, loadPortfolio } from "@/lib/data/portfolio";
-import { fmt, fmtPct, tone } from "@/lib/format";
+import { listPortfolios, loadPortfolios } from "@/lib/data/portfolio";
+import { fmt, fmtPct, thbSigned, tone } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
 import { NewPortfolioForm } from "./portfolio-forms";
 
 const link = "text-accent text-sm hover:underline";
 const thb = (n: number) => `฿${fmt(n, 0)}`;
-const thbSigned = (n: number) => `${n < 0 ? "-" : "+"}฿${fmt(Math.abs(n), 0)}`;
 
 export default function PortfoliosPage() {
   return (
@@ -39,16 +38,15 @@ export default function PortfoliosPage() {
 
 async function Overview() {
   const db = await createClient();
-  const portfolios = await listPortfolios(db);
-  // One load per portfolio: each has its own average cost, so it can't be one combined replay.
-  const loaded = await Promise.all(
-    portfolios.map(async (p) => ({
-      ...p,
-      data: await loadPortfolio(db, p.id),
-    })),
-  );
+  // Each portfolio keeps its own average cost, so they are computed apart
+  // (loadPortfolios) and only the summaries are combined.
+  const [portfolios, byId] = await Promise.all([
+    listPortfolios(db),
+    loadPortfolios(db),
+  ]);
+  const loaded = portfolios.map((p) => ({ ...p, data: byId.get(p.id) }));
   const totals = combineSummaries(
-    loaded.flatMap((p) => (p.data ? [p.data.summary] : [])),
+    loaded.flatMap((p) => (p.data?.status === "ok" ? [p.data.summary] : [])),
   );
 
   if (portfolios.length === 0)
@@ -78,7 +76,11 @@ async function Overview() {
               className="border-border hover:bg-card flex h-full flex-col gap-1 rounded-lg border p-4"
             >
               <span className="font-medium">{name}</span>
-              {data ? (
+              {data?.status === "invalid" ? (
+                <span className="text-loss text-sm">
+                  Ledger needs fixing: open it to see why
+                </span>
+              ) : data ? (
                 <>
                   <span className="text-2xl font-semibold tabular-nums">
                     {thb(data.summary.valueThb)}

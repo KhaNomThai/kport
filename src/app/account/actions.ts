@@ -3,6 +3,7 @@
 import { createClient as createBareClient } from "@supabase/supabase-js";
 import { headers } from "next/headers";
 import { z } from "zod";
+import { TOO_MANY_ATTEMPTS, allowAttempt } from "@/lib/auth/rate-limit";
 import { supabaseEnv } from "@/lib/supabase/env";
 import { createClient } from "@/lib/supabase/server";
 
@@ -50,6 +51,9 @@ export async function linkEmail(
   const { data } = await supabase.auth.getUser();
   if (!data.user?.email)
     return { status: "error", message: "Sign in again, then retry." };
+  // A password check like sign-in, so it shares sign-in's limit.
+  if (!(await allowAttempt("sign-in")))
+    return { status: "error", message: TOO_MANY_ATTEMPTS };
   const wrong = await passwordMatches(data.user.email, password);
   if (wrong)
     return {

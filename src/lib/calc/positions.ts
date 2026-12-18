@@ -8,12 +8,16 @@ import type {
 import { D, type Dec, ZERO } from "./decimal";
 
 /**
- * Date order; on the same day BUYs before SELLs (ids are random UUIDs, so
- * ordering by id alone could replay a same-day sell before its buy); then id
- * so the order is stable and repeatable.
+ * The order trades are replayed in: date, then entry order (`seq`) within the
+ * day, so selling and buying back on one day keeps its real sequence. Rows
+ * without a seq (not saved yet) go after saved ones; among themselves BUYs
+ * first, then id, so the order is stable and repeatable.
  */
-function byDateThenId(a: Transaction, b: Transaction): number {
+export function ledgerOrder(a: Transaction, b: Transaction): number {
   if (a.date !== b.date) return a.date < b.date ? -1 : 1; // YYYY-MM-DD sorts as text
+  const sa = a.seq ?? Infinity;
+  const sb = b.seq ?? Infinity;
+  if (sa !== sb) return sa < sb ? -1 : 1;
   if (a.type !== b.type) return a.type === "BUY" ? -1 : 1;
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 }
@@ -48,7 +52,7 @@ export function computePositions(
   const states = new Map<string, State>();
   const realizedBySell: Record<string, RealizedGain> = {};
 
-  for (const t of [...transactions].sort(byDateThenId)) {
+  for (const t of [...transactions].sort(ledgerOrder)) {
     const s = states.get(t.symbol) ?? emptyState();
     states.set(t.symbol, s);
     const q = new D(t.quantity);
@@ -123,7 +127,7 @@ export function validateTransactions(
   const errors: ValidationError[] = [];
   const held = new Map<string, Dec>();
 
-  for (const t of [...transactions].sort(byDateThenId)) {
+  for (const t of [...transactions].sort(ledgerOrder)) {
     const err = (message: string) =>
       errors.push({ transactionId: t.id, message });
     let ok = true;
@@ -157,4 +161,27 @@ export function validateTransactions(
     }
   }
   return errors;
+}
+
+/**
+ * Symbols with shares left in at least one ledger (one per portfolio), from
+ * net quantity alone. Unlike computePositions it never throws, so one broken
+ * ledger can't stop the price refresh for everyone else.
+ */
+export function heldSymbols(
+  ledgers: Iterable<readonly Transaction[]>,
+): string[] {
+  const held = new Set<string>();
+  for (const ledger of ledgers) {
+    const net = new Map<string, Dec>();
+    for (const t of ledger) {
+      const q = net.get(t.symbol) ?? ZERO;
+      net.set(
+        t.symbol,
+        t.type === "BUY" ? q.add(t.quantity) : q.sub(t.quantity),
+      );
+    }
+    for (const [symbol, q] of net) if (q.gt(0)) held.add(symbol);
+  }
+  return [...held].sort();
 }

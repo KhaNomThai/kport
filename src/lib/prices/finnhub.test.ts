@@ -87,6 +87,16 @@ describe("profile", () => {
     });
   });
 
+  it("keeps only a valid https website (the page reads its hostname)", () => {
+    const site = (weburl: unknown) =>
+      parseProfile({ ...PROFILE, weburl })?.weburl;
+    expect(site("https://www.nvidia.com/")).toBe("https://www.nvidia.com/");
+    expect(site("https://")).toBe(""); // new URL() would throw on the page
+    expect(site("http://www.nvidia.com/")).toBe("");
+    expect(site("javascript:alert(1)")).toBe("");
+    expect(site(42)).toBe("");
+  });
+
   it("is null for ETFs (Finnhub answers {})", () => {
     expect(parseProfile({})).toBeNull();
   });

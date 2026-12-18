@@ -75,6 +75,17 @@ describe("parseImportCsv", () => {
     });
   });
 
+  it("Tickers: drops rows that aren't a ticker and cuts long text", () => {
+    const long = "x".repeat(300);
+    const p = parseImportCsv(
+      `Symbol,Asset type,Sector,What it is\n=HYPERLINK("http://x"),Stock,,evil\nVOO,ETF,${long},${long}\n`,
+    );
+    if (p.format !== "tickers") throw new Error("format");
+    expect(p.securities.map((s) => s.symbol)).toEqual(["VOO"]);
+    expect(p.securities[0]?.name).toHaveLength(100);
+    expect(p.securities[0]?.sector).toHaveLength(60);
+  });
+
   it("reports bad rows with their line number", () => {
     const p = parseImportCsv(
       KPORT +
@@ -123,6 +134,19 @@ describe("buildPreview", () => {
     expect(buildPreview(p.rows, []).map((r) => r.status)).toEqual([
       "new",
       "duplicate",
+    ]);
+  });
+
+  it("replays a day's rows in file order, the order they are saved in", () => {
+    // Same day, SELL listed before the BUY that funds it: that's an oversell.
+    const p = parseImportCsv(
+      KPORT.split("\n")[0] +
+        "\n2025-03-01,SELL,QQQ,,,1,410,,34\n2025-03-01,BUY,QQQ,,,1,400,,34\n",
+    );
+    if (p.format !== "kport") throw new Error("format");
+    expect(buildPreview(p.rows, []).map((r) => r.status)).toEqual([
+      "error",
+      "new",
     ]);
   });
 

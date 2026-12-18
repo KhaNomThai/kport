@@ -72,6 +72,29 @@ begin
     raise exception 'client wrote to quotes';
   exception when insufficient_privilege then null; -- expected: no grant
   end;
+
+  -- Sign-in/sign-up counters: a client must not read or reset them.
+  begin
+    perform 1 from public.rate_limits;
+    raise exception 'client read rate_limits';
+  exception when insufficient_privilege then null; -- expected: no grant
+  end;
+  begin
+    perform public.hit_rate_limit('sign-in:x', 1000, 1);
+    raise exception 'client called hit_rate_limit';
+  exception when insufficient_privilege then null; -- expected: no execute
+  end;
+end $$;
+
+-- ── new rows get the next seq (order within a day), after existing ones ──
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000000a","role":"authenticated"}', true);
+insert into public.transactions (portfolio_id, trade_date, type, symbol, quantity, price_usd, usd_thb)
+values ('00000000-0000-0000-0000-0000000000a1', '2026-01-02', 'SELL', 'NVDA', 1, 110, 33);
+do $$
+begin
+  if (select array_agg(type order by seq) from public.transactions) <> array['BUY', 'SELL'] then
+    raise exception 'seq does not follow entry order';
+  end if;
 end $$;
 
 -- ── signed-out visitor (anon): no access to any table ──

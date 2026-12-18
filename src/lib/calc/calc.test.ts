@@ -5,6 +5,7 @@ import {
   computeHoldings,
   computePositions,
   computeSummary,
+  heldSymbols,
   monthlyInvested,
   validateTransactions,
 } from "@/lib/calc";
@@ -108,6 +109,37 @@ describe("computePositions — average cost", () => {
     // Sell listed first in the input: would be an oversell if not sorted.
     const { positions } = computePositions([sell, buy]);
     expect(only(positions).realizedUsd).toBe(500);
+  });
+
+  it("same day: replays in entry order (seq), so sell-then-buy-back is right", () => {
+    // Hold 10 @ $100, then on one day sell 10 @ $120 and buy 10 back @ $120.
+    const day = { date: "2026-02-01" };
+    const sell = tx("SELL", 10, 120, 30, { ...day, seq: 2 });
+    const { positions, realizedBySell } = computePositions([
+      tx("BUY", 10, 120, 30, { ...day, seq: 3 }), // listed first on purpose
+      tx("BUY", 10, 100, 30, { date: "2026-01-01", seq: 1 }),
+      sell,
+    ]);
+    const p = only(positions);
+    // Sell first: realized 10 × (120 − 100) = $200; new cost basis $1,200.
+    // (BUY-first would give realized $100 and avg cost $110.)
+    expect(realizedBySell[sell.id]?.usd).toBe(200);
+    expect(p.shares).toBe(10);
+    expect(p.costUsd).toBe(1200);
+  });
+
+  it("same day without seq (not saved yet): BUYs first, after saved rows", () => {
+    const day = { date: "2026-02-01" };
+    const errors = validateTransactions([
+      tx("SELL", 1, 10, 30, { ...day }), // unsaved: no seq
+      tx("BUY", 1, 10, 30, { ...day }),
+    ]);
+    expect(errors).toEqual([]);
+    // A saved same-day SELL that needs the unsaved BUY is an oversell.
+    const saved = tx("SELL", 1, 10, 30, { ...day, seq: 5 });
+    expect(
+      validateTransactions([saved, tx("BUY", 1, 10, 30, { ...day })]),
+    ).toHaveLength(1);
   });
 
   it("keeps symbols separate and sorted", () => {
@@ -398,5 +430,28 @@ describe("combineSummaries", () => {
       returnThbPct: 0,
       todayPct: 0,
     });
+  });
+});
+
+describe("heldSymbols", () => {
+  it("lists symbols with shares left in any ledger, closed ones dropped", () => {
+    const a = [
+      tx("BUY", 0.1, 10, 34, { symbol: "VOO" }),
+      tx("BUY", 0.2, 10, 34, { symbol: "VOO" }),
+      tx("SELL", 0.3, 10, 34, { symbol: "VOO", date: "2026-02-01" }), // exactly 0 left
+      tx("BUY", 1, 10, 34, { symbol: "QQQ" }),
+    ];
+    const b = [tx("BUY", 2, 10, 34, { symbol: "VOO" })];
+    expect(heldSymbols([a])).toEqual(["QQQ"]);
+    expect(heldSymbols([a, b])).toEqual(["QQQ", "VOO"]);
+  });
+
+  it("never throws on a ledger that oversells", () => {
+    const broken = [
+      tx("BUY", 1, 10, 34, { symbol: "VOO" }),
+      tx("SELL", 5, 10, 34, { symbol: "VOO", date: "2026-02-01" }),
+      tx("BUY", 1, 10, 34, { symbol: "NVDA" }),
+    ];
+    expect(heldSymbols([broken])).toEqual(["NVDA"]);
   });
 });

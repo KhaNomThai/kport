@@ -18,15 +18,22 @@ export function applyChange(
  * Re-validates the WHOLE ledger after the change, not just the changed row:
  * editing or deleting an old BUY can make a later SELL oversell.
  * Returns a user-facing error, or null when the change is safe.
+ * Errors the ledger already had don't block it (the save race can leave one):
+ * otherwise a broken ledger could never be edited back into shape.
  */
 export function checkLedgerChange(
   ledger: readonly Transaction[],
   change: LedgerChange,
 ): string | null {
-  const errors = validateTransactions(applyChange(ledger, change));
+  const changedId = change.kind === "delete" ? change.id : change.tx.id;
+  const broken = new Set(
+    validateTransactions(ledger).map((e) => e.transactionId),
+  );
+  const errors = validateTransactions(applyChange(ledger, change)).filter(
+    (e) => e.transactionId === changedId || !broken.has(e.transactionId),
+  );
   const [first] = errors;
   if (!first) return null;
-  const changedId = change.kind === "delete" ? change.id : change.tx.id;
   const own = errors.find((e) => e.transactionId === changedId);
   if (own) return own.message;
   // The changed row is fine but breaks another one (e.g. a later SELL).

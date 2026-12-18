@@ -15,10 +15,12 @@ const Name = z
 const Id = z.uuid();
 
 // unique (user_id, name) in the schema; Postgres reports it as 23505.
-const nameError = (e: { code?: string; message: string }) =>
-  e.code === "23505"
-    ? "You already have a portfolio with that name."
-    : e.message;
+// Anything else is logged; the browser gets a plain message.
+function nameError(e: { code?: string; message: string }) {
+  if (e.code === "23505") return "You already have a portfolio with that name.";
+  console.error("portfolio save failed", e);
+  return "Could not save the portfolio. Try again.";
+}
 
 export async function createPortfolio(
   _prev: PortfolioActionState,
@@ -79,7 +81,10 @@ export async function deletePortfolio(
     return { error: `Type "${portfolio.name}" to confirm.` };
 
   const { error } = await db.from("portfolios").delete().eq("id", id.data);
-  if (error) return { error: error.message };
+  if (error) {
+    console.error("deletePortfolio failed", error);
+    return { error: "Could not delete the portfolio. Try again." };
+  }
 
   revalidatePath("/portfolios", "layout");
   redirect("/portfolios");

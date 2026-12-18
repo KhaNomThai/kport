@@ -52,6 +52,30 @@ async function Dashboard({
       </section>
     );
 
+  if (data.status === "invalid")
+    return (
+      <section
+        role="alert"
+        className="border-loss flex flex-col gap-3 rounded-lg border px-6 py-6"
+      >
+        <h2 className="text-loss text-lg font-semibold">
+          This portfolio&apos;s ledger has a problem
+        </h2>
+        <p className="text-muted text-sm">
+          The numbers can&apos;t be computed until it is fixed. Edit or delete
+          the transaction below on the Transactions page.
+        </p>
+        <ul className="list-disc pl-5 text-sm">
+          {data.errors.map((e) => (
+            <li key={e.transactionId + e.message}>{e.message}</li>
+          ))}
+        </ul>
+        <Link href={`/portfolios/${id}/transactions`} className={link}>
+          Go to Transactions
+        </Link>
+      </section>
+    );
+
   const { ledger, fx, market, source, fxNow, holdings, summary, monthly } =
     data;
   const buys = ledger.filter((t) => t.type === "BUY").length;

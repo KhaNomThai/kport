@@ -185,16 +185,19 @@ schema อยู่ใน `supabase/migrations/` ส่วน type ฝั่ง 
 | --------------- | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
 | `portfolios`    | `id`                      | พอร์ตของผู้ใช้ มีได้หลายพอร์ต (ตอนสมัครสร้าง MyPort ให้) ชื่อห้ามซ้ำในผู้ใช้คนเดียวกัน                                          | เจ้าของ                                           |
 | `securities`    | (`user_id`, `symbol`)     | ชื่อ, `asset_type` (Stock/ETF), sector, exchange ของแต่ละ symbol                                                              | เจ้าของ                                           |
-| `transactions`  | `id`                      | `trade_date`, `type` (BUY/SELL), `symbol`, `quantity` numeric(20,10), `price_usd`, `fee_usd`, `usd_thb`, `note`, `import_hash` | เจ้าของ                                           |
+| `transactions`  | `id`                      | `trade_date`, `type` (BUY/SELL), `symbol`, `quantity` numeric(20,10), `price_usd`, `fee_usd`, `usd_thb`, `note`, `import_hash`, `seq` (ลำดับที่บันทึก) | เจ้าของ                                           |
 | `manual_prices` | (`user_id`, `symbol`)     | ราคาและ prev close ที่ผู้ใช้ใส่เอง                                                                                            | เจ้าของ                                           |
 | `quotes`        | `symbol`                  | cache ราคาตลาด: `price`, `prev_close`, `fetched_at`                                                                           | อ่าน: ทุกคนที่ login / เขียน: server (secret key) |
 | `fx_rates`      | `pair` (เช่น `USDTHB`)    | cache อัตราแลกเปลี่ยน                                                                                                         | อ่าน: ทุกคนที่ login / เขียน: server (secret key) |
+| `rate_limits`   | `key` (เช่น `sign-in:<IP>`) | ตัวนับจำนวนครั้งที่ sign in / sign up ต่อ IP ในแต่ละช่วงเวลา (ผ่าน function `hit_rate_limit`)                              | server (secret key) เท่านั้น                      |
 
 **รายละเอียดที่ควรรู้:**
 
 - ทุกตารางของผู้ใช้มี `user_id default auth.uid()` และ RLS policy `(select auth.uid()) = user_id` ครบทั้ง select, insert, update และ delete
 - `check` constraint กันข้อมูลเสียตั้งแต่ระดับ DB เช่น `quantity > 0`, `price_usd > 0`, `fee_usd >= 0`, symbol ต้องเป็นตัวพิมพ์ใหญ่ และ type ต้องเป็น BUY หรือ SELL เท่านั้น
-- `unique (user_id, import_hash)` กัน import แถวเดียวกันซ้ำในระดับ DB
+- unique index `(portfolio_id, import_hash)` กัน import แถวเดียวกันซ้ำในพอร์ตเดียวกันในระดับ DB (ไฟล์เดียวกัน import เข้าคนละพอร์ตได้)
+- `seq` เป็น identity column: ledger เก็บแค่วันที่ไม่มีเวลา ลำดับที่บันทึกจึงใช้แทนลำดับที่เกิดขึ้นจริงภายในวันเดียวกัน แถวที่ import พร้อมกันได้ seq ตามลำดับแถวในไฟล์ ส่วนแก้ไขรายการเดิม seq ไม่เปลี่ยน
+- PostgREST ตอบกลับได้ไม่เกิน `max_rows` (1000) ต่อครั้ง ทุกการอ่าน ledger จึงผ่าน `selectAll` (`src/lib/data/paging.ts`) ที่อ่านทีละหน้าจนครบตาม `count`
 - foreign key `(portfolio_id, user_id)` ทำให้ transaction อ้างอิงพอร์ตของคนอื่นไม่ได้
 - `trade_date` เป็น `date` ธรรมดา ฝั่งโค้ดใช้ string `YYYY-MM-DD` ตลอด ไม่แปลงผ่าน UTC เพื่อไม่ให้วันที่เลื่อน
 - **ไม่มีตาราง holdings** เพราะ holdings คำนวณจาก transactions เสมอ
@@ -208,7 +211,8 @@ schema อยู่ใน `supabase/migrations/` ส่วน type ฝั่ง 
 | Function                | Input → Output                                                                                                   |
 | ----------------------- | ---------------------------------------------------------------------------------------------------------------- |
 | `validateTransactions`  | ledger → error ถ้ามีรายการที่ขายเกินจำนวนที่ถืออยู่                                                              |
-| `computePositions`      | ledger → shares, costUSD, costTHB และ realized ของแต่ละ symbol (replay ตามวันที่ ในวันเดียวกันให้ BUY มาก่อน SELL) |
+| `computePositions`      | ledger → shares, costUSD, costTHB และ realized ของแต่ละ symbol (replay ตาม `ledgerOrder`: วันที่ แล้วตาม `seq` ภายในวัน แถวที่ยังไม่ได้บันทึกต่อท้ายวันโดยให้ BUY มาก่อน) |
+| `heldSymbols`           | หลาย ledger → symbol ที่ยังถืออยู่ คิดจากจำนวนสุทธิเท่านั้น ไม่ throw แม้ ledger ผิด (ใช้กับ cron)               |
 | `computeHoldings`       | positions + ราคา + fxNow → value, unrealized, ส่วนที่มาจากราคา/ค่าเงิน, today, return % และ weight              |
 | `computeSummary`        | holdings → ยอดรวมของทั้งพอร์ต, avg buy FX และ allocation                                                         |
 | `monthlyInvested`       | ledger → ผลรวมเงินที่ใช้ BUY เป็นบาท แยกตาม `YYYY-MM`                                                            |
@@ -243,13 +247,13 @@ README มีตัวอย่างที่คำนวณด้วยมื�
 - `market.ts`: ครอบฟังก์ชันข้างบนด้วย `"use cache"` ของ Next.js (เปิด `cacheComponents` อยู่แล้ว) แคชใช้ร่วมกันทุก user และไม่แคช error: ผลค้นหา, profile และ metrics เก็บ 1 วัน, ข่าว 30 นาที, quote ของหน้าหุ้น/ช่องค้นหา 5 นาที (ส่วน Dashboard ยังใช้ตาราง `quotes` เหมือนเดิม) ใช้ "use cache" แทนตารางใหม่ เพราะข้อมูลพวกนี้ไม่ใช่ข้อมูลของผู้ใช้ หายไปก็แค่ดึงใหม่ ส่วนกราฟราคา: แท่ง 5 นาทีของ 1D แคช 5 นาที, แท่ง 30 นาทีของ 5D แคช 30 นาที และ series รายวัน 5 ปีชุดเดียวที่ใช้ตัดช่วง 1M–5Y แคช 6 ชั่วโมง
   - **ข้อควรระวัง:** ใน production build, Next.js จะเปลี่ยน message ของ error ที่ throw ออกจากฟังก์ชัน `"use cache"` เป็นข้อความกลางๆ จึงแยก 429 จาก error อื่นไม่ได้ `market.ts` เลยให้ 429 ออกจาก cache เป็นค่า `{ rateLimited: true }` (แคชไว้ไม่ถึงนาที) แล้ว throw ใหม่ข้างนอก cache (`limited` / `unlimited`)
 - `fx.ts`: `getUsdThb()` ดึงอัตราจาก Frankfurter
-- `cache.ts`: `isFresh` และ `staleSymbols` ถือว่าราคาที่ดึงมาไม่ถึง **15 นาที**ยังใช้ได้
+- `cache.ts`: `isFresh` และ `staleSymbols` ถือว่าราคาที่ดึงมาไม่ถึง **15 นาที**ยังใช้ได้ `staleSymbols` เรียงตัวที่ไม่เคยดึงก่อน แล้วตามตัวที่เก่าที่สุด เพราะรอบหนึ่ง refresh ได้ไม่เกิน 50 ตัว รอบถัดไปจึงไปถึงตัวที่เหลือ
 - `refresh.ts`: `refreshPrices(symbols)` เรียก API ทีละตัวโดยเว้นช่วงระหว่างแต่ละครั้ง และหยุดทันทีเมื่อเจอ 429 แล้วเขียนผลลง `quotes` และ `fx_rates` ด้วย admin client (secret key)
 - `resolve.ts`: `resolveQuotes` เลือกระหว่าง manual → market → none ถ้าไม่มีราคาเลย engine จะใช้ avg cost แทน และ UI จะแสดงป้ายเตือน
 - ถ้ายังไม่เคยดึง FX มาเลย ระบบจะใช้อัตราของรายการซื้อขายล่าสุดแทน
 
 **Cron:** `vercel.json` ตั้งไว้ที่ `0 22 * * 1-5` (22:00 UTC จันทร์–ศุกร์ หรือ 05:00 เวลาไทย) ซึ่งหลังตลาดสหรัฐฯ ปิดแล้ว ทั้งช่วงที่ใช้ EST และ EDT
-Vercel เรียก `GET /api/prices/refresh` พร้อมส่ง header `Authorization: Bearer $CRON_SECRET` มาด้วย route จะเทียบค่า secret แบบ constant-time แล้ว refresh ทุก symbol ที่มีคนถืออยู่
+Vercel เรียก `GET /api/prices/refresh` พร้อมส่ง header `Authorization: Bearer $CRON_SECRET` มาด้วย route จะเทียบค่า secret แบบ constant-time แล้ว refresh ทุก symbol ที่มีคนถืออยู่ (หาด้วย `heldSymbols` ต่อพอร์ต ledger ที่ผิดของคนหนึ่งจึงไม่ทำให้ cron ของทุกคนพัง)
 
 ---
 
@@ -267,16 +271,21 @@ Vercel เรียก `GET /api/prices/refresh` พร้อมส่ง header
 | `backup`  | JSON backup ของ KPort (ไฟล์ขึ้นต้นด้วย `{`) | —                                                     |
 
 - รับตัวเลขที่มีสัญลักษณ์สกุลเงินและ comma คั่นหลักพันได้ และข้ามคอลัมน์ที่ไม่รู้จักกับแถวว่าง
-- **กันข้อมูลซ้ำด้วย content hash:** `importHash` สร้าง hash จาก date, type, symbol, quantity, price, fee และ fx โดยแปลงตัวเลขให้อยู่ในรูปเดียวกันก่อน รายการที่พิมพ์เองก็ถูกจับว่าซ้ำได้เหมือนกัน
-  ข้อแลกคือถ้ามีรายการเหมือนกันทุกช่องสองรายการในวันเดียวกันจริงๆ ระบบจะเห็นเป็นรายการเดียว
+- **กันข้อมูลซ้ำด้วย content hash:** `importHash` สร้าง hash จาก date, type, symbol, quantity และ price (ไม่รวม fee และ fx) โดยแปลงตัวเลขให้อยู่ในรูปเดียวกันก่อน รายการที่พิมพ์เองก็ถูกจับว่าซ้ำได้เหมือนกัน
+  ข้อแลกคือถ้ามีสองรายการที่ห้าช่องนี้เหมือนกันในวันเดียวกันจริงๆ ระบบจะเห็นเป็นรายการเดียว
+- **ลำดับภายในวัน:** แถวของวันเดียวกันถือว่าเกิดตามลำดับในไฟล์ (preview และ `seq` ใน DB ใช้ลำดับเดียวกัน) ถ้าในไฟล์มี SELL อยู่ก่อน BUY ที่ทำให้มีหุ้นขาย preview จะขึ้นว่าขายเกิน
+- ตัวเลขถูกปัดให้เท่ากับทศนิยมของคอลัมน์ (เช่น `price_usd` 6 ตำแหน่ง) ก่อนตรวจ ledger และมีเพดานต่ำกว่าขีดจำกัดของคอลัมน์ แถว Tickers และ securities ใน backup ผ่าน schema `SecurityRow` เดียวกัน (symbol ต้องเป็นรูปแบบ ticker ชื่อยาวเกินจะถูกตัด)
 - **Server ไม่เชื่อ preview จาก browser:** `previewImport` และ `commitImport` รับข้อความ CSV ดิบ แล้ว parse ใหม่บน server ทุกครั้ง
-- ถ้าหลัง insert แล้ว ledger มีรายการที่ขายเกินจำนวนที่ถือ (เช่น มีการแก้ข้อมูลระหว่างดู preview) ระบบจะลบ batch นั้นทิ้งทั้งหมด
+- ถ้าหลัง insert แล้ว ledger มี error **ใหม่** (เช่น มีการแก้ข้อมูลระหว่างดู preview) ระบบจะลบ batch นั้นทิ้งทั้งหมด error ที่มีอยู่ก่อนแล้วไม่บล็อกการ import
 
 ### Export (`src/lib/export/`, `/api/export`)
 
 - `buildWorkbook` สร้างไฟล์ xlsx มี 3 sheet คือ Summary, Holdings และ Transactions
   ไม่มีหัวตารางตัวหนา เพราะ SheetJS รุ่นฟรีเขียน style ไม่ได้ และไม่มีคอลัมน์ Amount (THB) เพราะต้องคำนวณด้วย float นอก engine
 - `transactionsCsv` และ CSV ของ holdings ใส่ BOM ไว้หน้าไฟล์ Excel จึงอ่าน UTF-8 ได้ถูกต้อง
+- **กัน formula injection:** ข้อความที่ขึ้นต้นด้วย `= + - @` (เช่นชื่อหรือ sector จากไฟล์ Tickers) จะถูกเติม `'` นำหน้า (`escapeFormulae` ของ PapaParse) Excel จึงแสดงเป็นข้อความแทนการรันสูตร ตัวเลขไม่ถูกแตะ ตอน import จะลบ `'` นี้ออกให้ ไฟล์จึงยัง round-trip ได้ (xlsx ปลอดภัยอยู่แล้ว เพราะ SheetJS เก็บเป็น string cell)
+- transactions ใน CSV, xlsx และ JSON backup เรียงตาม `ledgerOrder` import กลับมาลำดับภายในวันจึงเหมือนเดิม
+- ledger ที่ผิด (ขายเกิน) ยัง export CSV และ JSON เพื่อสำรองได้ ส่วน xlsx และ holdings CSV ต้องแก้ ledger ก่อน (ตอบ 409)
 - `backupJson` รวม transactions, securities และ manual prices ไว้ในไฟล์เดียว
 - มี **round-trip test** ยืนยันว่า export แล้ว import กลับมาได้ transactions เหมือนเดิม
 
@@ -287,16 +296,19 @@ Vercel เรียก `GET /api/prices/refresh` พร้อมส่ง header
 | ชั้น          | ทำอะไรไว้                                                                                                               |
 | ------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | Auth          | username + password (map เป็นอีเมลแฝงผ่านตาราง `profiles`), session อยู่ใน cookie, `proxy.ts` refresh session และกั้นหน้าที่ต้อง login, ผูกหรือเปลี่ยนอีเมลต้องใส่รหัสผ่านปัจจุบัน (ตรวจด้วย client ที่ไม่ใช้ cookie แล้ว sign out ทันที) คนที่ได้แค่ session ไปจึงผูกอีเมลของตัวเองไม่ได้ |
+| Rate limit    | `src/lib/auth/rate-limit.ts` นับต่อ IP ของผู้ใช้ใน Postgres (`hit_rate_limit`): sign up 5 ครั้ง/ชั่วโมง, การตรวจรหัสผ่าน (login และ /account) 10 ครั้ง/5 นาที ต้องทำเองเพราะ sign up ใช้ admin API ที่ Supabase ไม่จำกัด และ login เรียกจาก server ซึ่ง Supabase เห็นแค่ IP ของ Vercel ถ้าตัวนับพังจะปล่อยผ่าน (fail open) เพื่อไม่ให้ทุกคน login ไม่ได้ |
+| Public sign-up | ปิด "Allow new users to sign up" ของ Supabase (local: `enable_signup: false`) เพราะแอปสร้างบัญชีผ่าน admin API เอง ถ้าเปิดไว้ใครก็ยิง `auth.signUp` ด้วย publishable key ข้ามการตรวจของแอปได้ |
 | Database      | เปิด RLS ทุกตาราง, `revoke all` จาก `anon`, policy ให้เข้าถึงได้เฉพาะแถวของตัวเอง, cache ราคาให้ผู้ใช้อ่านได้อย่างเดียว |
-| Input         | Zod ตรวจทั้งใน browser และใน Server Action และ DB มี `check` constraint อีกชั้น                                          |
-| Business rule | replay ทั้ง ledger ก่อนเขียนทุกครั้ง จึงขายเกินจำนวนที่ถือไม่ได้                                                        |
+| Input         | Zod ตรวจทั้งใน browser และใน Server Action และ DB มี `check` constraint อีกชั้น ตัวเลขถูกปัดตามทศนิยมของคอลัมน์และมีเพดาน |
+| Error message | Server Action และ route ไม่ส่งข้อความ error ของ Postgres ให้ browser: log ไว้ฝั่ง server แล้วตอบข้อความทั่วไป `src/app/error.tsx` รับ error ที่หลุดมา |
+| Business rule | replay ทั้ง ledger ก่อนเขียนทุกครั้ง จึงขายเกินจำนวนที่ถือไม่ได้ ถ้า ledger ผิดไปแล้ว (race ใน §14) ทุกหน้ายังเปิดได้ หน้า Transactions บอกว่าต้องแก้แถวไหน และการแก้ที่ไม่เพิ่ม error ใหม่ยังทำได้ |
 | Secrets       | key อยู่ใน `.env.local` และใน env ของ Vercel เท่านั้น มีแค่ค่า `NEXT_PUBLIC_*` ที่ไปถึง browser                          |
-| Secret key    | `SUPABASE_SECRET_KEY` ข้าม RLS ได้ จึงใช้แค่ใน `src/lib/supabase/admin.ts` สำหรับเขียน cache ราคาและงานของ cron         |
+| Secret key    | `SUPABASE_SECRET_KEY` ข้าม RLS ได้ จึงใช้ผ่าน `src/lib/supabase/admin.ts` เท่านั้น: เขียน cache ราคา, cron, สร้างบัญชี (sign up), หา email จาก username ตอน login และนับ rate limit ทุกจุดรับแค่ค่าที่ validate แล้ว (username ผ่าน regex, IP จาก header ของ Vercel) |
 | Cron          | ต้องมี `CRON_SECRET` และเทียบค่าแบบ constant-time                                                                       |
 | HTTP headers  | `next.config.ts` ใส่ CSP (`frame-ancestors`, `base-uri`, `form-action`, `object-src`), HSTS, `nosniff`, Referrer-Policy และ Permissions-Policy |
 | Repo          | ไฟล์ที่มีข้อมูลการซื้อขายจริง (golden fixture) อยู่ใน `.gitignore` และสแกน history แล้วไม่พบ key                        |
 
-**ทดสอบ RLS:** `supabase/tests/rls_check.sql` สร้าง user ขึ้นมาสองคนแล้วพิสูจน์ว่าแต่ละคนอ่านหรือเขียนแถวของอีกคนไม่ได้ script รันใน transaction ที่ rollback ทิ้งตอนจบ จึงไม่เหลือข้อมูลค้าง
+**ทดสอบ RLS:** `supabase/tests/rls_check.sql` สร้าง user ขึ้นมาสองคนแล้วพิสูจน์ว่าแต่ละคนอ่านหรือเขียนแถวของอีกคนไม่ได้ client แตะ `rate_limits` และ `hit_rate_limit` ไม่ได้ และ `seq` เรียงตามลำดับที่บันทึก script รันใน transaction ที่ rollback ทิ้งตอนจบ จึงไม่เหลือข้อมูลค้าง
 
 ---
 
@@ -387,7 +399,16 @@ next.config.ts           security headers
 
 - **Supabase Auth:** ต้องตั้ง Site URL เป็นโดเมน production และเพิ่ม Redirect URLs ของ production, preview (`https://kport-*-khanomthais-projects.vercel.app/**`) และ localhost รวมทั้งปิด **Secure email change** (บัญชีที่ใช้อีเมลแฝงรับอีเมลยืนยันฝั่งอีเมลเดิมไม่ได้)
 - **เช็คว่าเว็บยังทำงาน:** `curl https://kport.kulac.dev/api/health` ค่า `commit` ต้องตรงกับ commit ล่าสุดบน `main`
-- **แก้ schema:** สร้าง migration ใหม่ใน `supabase/migrations/` → `npx supabase db push` → `npm run db:types`
+- **แก้ schema:** สร้าง migration ใหม่ใน `supabase/migrations/` แล้ว push ผ่าน Session pooler (host ตรงของ Supabase ใช้ได้แค่ IPv6 และ Supabase CLI 3.x จะ push ไปที่ local stack ถ้าไม่ใส่ `--remote`):
+  ```zsh
+  read -s "PW?DB password: "; echo   # รหัสผ่านจะไม่ค้างใน shell history
+  URL="postgresql://postgres.gdciudjmuaymgwjzdhoc:${PW}@aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres"
+  npx supabase db push --remote="$URL" --dry-run   # ต้องเห็นเฉพาะไฟล์ใหม่
+  npx supabase db push --remote="$URL"; unset PW URL
+  ```
+  จากนั้นอัปเดต `src/types/database.ts` ด้วย `npm run db:types` (ต้อง `npx supabase login` ก่อน ไม่อย่างนั้นไฟล์จะถูกเขียนทับจนว่าง)
+  ห้ามรัน migration ผ่าน Supabase MCP `apply_migration` เพราะจะบันทึกเลขเวอร์ชันเป็นเวลาที่รัน ไม่ตรงกับชื่อไฟล์ แล้ว `db push` ครั้งต่อไปจะ error (ถ้าเกิดขึ้นแล้ว ให้แก้ด้วย `npx supabase migration repair --status reverted|applied <versions> --remote="$URL"`)
+  ถ้าโค้ดใน PR ใช้คอลัมน์หรือ function ใหม่ ต้อง `db push` **ก่อน** merge (preview และ production ใช้ฐานข้อมูลเดียวกัน) migration ต้องเป็นแบบเพิ่มอย่างเดียว เพื่อให้โค้ดเก่ายังทำงานได้ระหว่างนั้น
 - **ออกเวอร์ชันใหม่:** เพิ่มหัวข้อใน `CHANGELOG.md` → merge → ติด tag `vX.Y.Z` บน `main` → สร้าง GitHub Release
 
 **Workflow ของ repo:** ทำงานบน feature branch แยกต่อ step/งาน, ใช้ Conventional Commits, PR ต้องตั้ง base เป็น `main` เสมอ และให้เจ้าของ repo เป็นคน merge เอง
@@ -400,8 +421,15 @@ next.config.ts           security headers
 
 | ที่                                | ข้อจำกัด                                                                         | ควรแก้เมื่อ                     |
 | ---------------------------------- | -------------------------------------------------------------------------------- | ------------------------------- |
-| `src/app/portfolios/[id]/transactions/actions.ts` | ตรวจ ledger แล้วเขียน แต่ไม่ได้ทำแบบ atomic ถ้าบันทึกพร้อมกันสองแท็บอาจขายเกินจำนวนที่ถือได้ | ย้ายไปทำใน Postgres function (RPC) |
+| `src/app/portfolios/[id]/transactions/actions.ts` | ตรวจ ledger แล้วเขียน แต่ไม่ได้ทำแบบ atomic ถ้าบันทึกพร้อมกันสองแท็บอาจขายเกินจำนวนที่ถือได้ (ตอนนี้ไม่ทำให้หน้าพังแล้ว: dashboard และหน้า Transactions บอกว่าต้องแก้แถวไหน) | ย้ายไปทำใน Postgres function (RPC) |
 | `src/app/portfolios/[id]/sections.tsx` | total gain % คิดจากต้นทุนที่ยังถืออยู่ ถ้าขายออกไปเยอะ % จะดูสูงเกินจริง         | เปลี่ยนเป็น money-weighted return |
+
+**ข้อจำกัดที่ยอมรับไว้ (จาก code review 2026-12-19):**
+
+- **ลำดับภายในวันคือลำดับที่บันทึก ไม่ใช่เวลาจริง:** ถ้าบันทึก BUY ย้อนหลังหลัง SELL ของวันเดียวกัน ระบบจะถือว่า BUY เกิดทีหลัง ทางแก้คือลบแล้วบันทึกใหม่ตามลำดับ
+- **รู้ได้ว่า username มีอยู่จริงหรือไม่:** login ด้วย username ที่ไม่มีอยู่ตอบเร็วกว่า (ไม่ได้ตรวจรหัสผ่าน) แต่หน้า sign up ก็บอกอยู่แล้วว่า "That username is taken" ซึ่งเลี่ยงไม่ได้สำหรับระบบ username การทำให้เวลาตอบเท่ากันจึงไม่ได้ช่วยอะไร rate limit ต่อ IP จำกัดการไล่เดาไว้แทน
+- **Rate limit นับต่อ IP:** ผู้ใช้หลายคนหลัง NAT เดียวกัน (เช่น Wi-Fi มหาวิทยาลัย) ใช้โควตาร่วมกัน
+- **Position ส่งค่าออกจาก engine เป็น `number`:** `computePositions` → `computeHoldings` แปลงกลับเป็น Decimal อีกครั้ง ความแม่นยำที่หายไปน้อยกว่า 1e-15 ของค่า (ไม่มีผลต่อตัวเลขที่แสดง) จึงเก็บ `Position` เป็น `number` ไว้เป็น type ของ public API
 
 **ทดสอบบน production แล้ว (v0.2.0, ผ่าน headless Chrome ด้วย user ทดสอบ):** สมัคร (รวม validation), login/ใส่รหัสผิด, สร้างพอร์ตที่สอง, import CSV + Tickers และ import ซ้ำ (จับซ้ำได้), export ทั้ง 4 แบบ, ค้นหา, หน้าหุ้นและกราฟทุกช่วง, จอ 390px (ไม่ล้นจอ) และ dark mode
 

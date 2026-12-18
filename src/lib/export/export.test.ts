@@ -96,6 +96,98 @@ describe("transactionsCsv", () => {
   });
 });
 
+describe("formula injection", () => {
+  it("escapes text cells Excel would run, and import strips the guard", () => {
+    const evil = '=HYPERLINK("http://evil","x")';
+    const ledger = [
+      {
+        id: "a",
+        date: "2025-05-05",
+        type: "BUY" as const,
+        symbol: "VOO",
+        quantity: 1,
+        priceUsd: 500,
+        feeUsd: 0,
+        usdThb: 34,
+      },
+    ];
+    const csv = transactionsCsv(ledger, [
+      {
+        symbol: "VOO",
+        name: evil,
+        assetType: "ETF",
+        sector: "+cmd",
+        exchange: "@X",
+      },
+    ]);
+    expect(csv).toContain(`"'=HYPERLINK`);
+    expect(csv).not.toMatch(/,=/);
+    const p = parseImportCsv(csv);
+    if (p.format !== "kport") throw new Error("format");
+    expect(p.rows[0]?.input).toMatchObject({ name: evil, exchange: "@X" });
+  });
+
+  it("leaves negative numbers as numbers", () => {
+    const [h] = computeHoldings(
+      computePositions([
+        {
+          id: "a",
+          date: "2025-01-01",
+          type: "BUY",
+          symbol: "VOO",
+          quantity: 1,
+          priceUsd: 500,
+          feeUsd: 0,
+          usdThb: 34,
+        },
+      ]).positions,
+      [{ symbol: "VOO", price: 400, prevClose: 400, fetchedAt: "" }],
+      [],
+      34,
+    );
+    const row = holdingsCsv([h!]).split("\r\n")[1]!;
+    expect(row).toContain(",-3400,"); // gain_thb, not '-3400
+  });
+});
+
+describe("export order", () => {
+  it("lists a day's trades in entry order, so re-import keeps the sequence", () => {
+    const day = (id: string, type: "BUY" | "SELL", seq: number) => ({
+      id,
+      date: "2025-05-05",
+      type,
+      symbol: "VOO",
+      quantity: 1,
+      priceUsd: 500,
+      feeUsd: 0,
+      usdThb: 34,
+      seq,
+    });
+    // Newest first, as listTransactions returns it.
+    const ledger = [
+      day("c", "BUY", 3),
+      day("b", "SELL", 2),
+      day("a", "BUY", 1),
+    ];
+    const csv = transactionsCsv(ledger, []);
+    const types = csv
+      .split("\n")
+      .slice(1)
+      .map((line) => line.split(",")[1]);
+    expect(types).toEqual(["BUY", "SELL", "BUY"]);
+    const backup = JSON.parse(
+      backupJson({
+        exportedAt: "",
+        portfolios: [],
+        securities: [],
+        transactions: ledger,
+        manualPrices: [],
+      }),
+    ) as { transactions: { id: string }[] };
+    expect(backup.transactions.map((t) => t.id)).toEqual(["a", "b", "c"]);
+  });
+});
+
 describe("backupJson", () => {
   it("round-trips transactions, securities and manual prices", () => {
     const json = backupJson({

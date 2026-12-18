@@ -47,6 +47,16 @@ const num = (v: unknown) =>
   typeof v === "number" && Number.isFinite(v) ? v : null;
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 
+/** A well-formed https:// link, or "" (the page turns it into an href and reads its hostname). */
+function httpsUrl(v: unknown): string {
+  try {
+    const url = new URL(str(v));
+    return url.protocol === "https:" ? url.href : "";
+  } catch {
+    return "";
+  }
+}
+
 /** GET /quote?symbol=X → { c: current, pc: previous close, h, l, o, t, ... } */
 export async function getQuote(
   symbol: string,
@@ -124,6 +134,7 @@ export interface Profile {
   /** Millions of USD, as Finnhub reports it. */
   marketCapM: number | null;
   logo: string;
+  /** "" unless a valid https:// URL. */
   weburl: string;
 }
 
@@ -146,7 +157,7 @@ export function parseProfile(body: unknown): Profile | null {
     ipo: str(b.ipo),
     marketCapM: num(b.marketCapitalization),
     logo: str(b.logo),
-    weburl: str(b.weburl),
+    weburl: httpsUrl(b.weburl),
   };
 }
 

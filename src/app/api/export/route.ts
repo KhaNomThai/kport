@@ -31,11 +31,22 @@ export async function GET(request: Request) {
       { status: 404 },
     );
 
+  // A ledger that fails validation can still be backed up (CSV, JSON), but
+  // its holdings can't be computed until it is fixed.
+  const needsFix = () =>
+    Response.json(
+      {
+        error: `Fix the ledger first: ${data.status === "invalid" ? data.errors[0]?.message : ""}`,
+      },
+      { status: 409 },
+    );
+
   let body: BodyInit;
   let mime: string;
   let name: string;
   switch (type) {
     case "xlsx":
+      if (data.status !== "ok") return needsFix();
       body = new Blob([buildWorkbook({ ...data, date }) as BlobPart]);
       mime =
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
@@ -47,6 +58,7 @@ export async function GET(request: Request) {
       name = `KPort transactions ${date}.csv`;
       break;
     case "holdings-csv":
+      if (data.status !== "ok") return needsFix();
       body = holdingsCsv(data.holdings);
       mime = CSV;
       name = `KPort holdings ${date}.csv`;

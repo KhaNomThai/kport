@@ -1,4 +1,5 @@
 import "server-only";
+import { selectAll } from "@/lib/data/paging";
 import { createClient } from "@/lib/supabase/server";
 import type { Tables } from "@/types/database";
 import type {
@@ -27,6 +28,7 @@ export function toTransaction(r: Tables<"transactions">): Transaction {
     priceUsd: Number(r.price_usd),
     feeUsd: Number(r.fee_usd),
     usdThb: Number(r.usd_thb),
+    seq: r.seq,
   };
 }
 
@@ -53,22 +55,40 @@ function check<T>({
 }
 
 /**
- * Newest first. One portfolio's ledger, or every portfolio of the user when
- * portfolioId is omitted (only for "which symbols are held", never for maths:
- * average cost is per portfolio).
+ * Ledgers keyed by portfolio id, each newest first, read in full however long
+ * (see selectAll). Optionally only one portfolio or one symbol. Average cost
+ * is per portfolio, so callers never mix two ledgers in one replay.
  */
+export async function listLedgers(
+  db: Db,
+  filter: { portfolioId?: string; symbol?: string } = {},
+): Promise<Map<string, Transaction[]>> {
+  const rows = await selectAll((from, to) => {
+    let query = db.from("transactions").select("*", { count: "exact" });
+    if (filter.portfolioId)
+      query = query.eq("portfolio_id", filter.portfolioId);
+    if (filter.symbol) query = query.eq("symbol", filter.symbol);
+    return query
+      .order("trade_date", { ascending: false })
+      .order("seq", { ascending: false })
+      .order("id") // unique, so the pages never overlap or skip a row
+      .range(from, to);
+  });
+  const ledgers = new Map<string, Transaction[]>();
+  for (const r of rows) {
+    const ledger = ledgers.get(r.portfolio_id) ?? [];
+    ledger.push(toTransaction(r));
+    ledgers.set(r.portfolio_id, ledger);
+  }
+  return ledgers;
+}
+
+/** One portfolio's ledger, newest first. */
 export async function listTransactions(
   db: Db,
-  portfolioId?: string,
+  portfolioId: string,
 ): Promise<Transaction[]> {
-  let query = db.from("transactions").select("*");
-  if (portfolioId) query = query.eq("portfolio_id", portfolioId);
-  const rows = check(
-    await query
-      .order("trade_date", { ascending: false })
-      .order("created_at", { ascending: false }),
-  );
-  return rows.map(toTransaction);
+  return (await listLedgers(db, { portfolioId })).get(portfolioId) ?? [];
 }
 
 // Writes need no ownership check here: the composite FK (portfolio_id, user_id)
@@ -162,17 +182,4 @@ export async function insertImported(
 export async function deleteTransactions(db: Db, ids: string[]): Promise<void> {
   if (ids.length > 0)
     check(await db.from("transactions").delete().in("id", ids));
-}
-
-/** Latest cached USD/THB (Step 8 fills fx_rates); falls back to the newest trade's rate. */
-export async function latestUsdThb(
-  db: Db,
-  ledger: Transaction[],
-): Promise<number | null> {
-  const { data } = await db
-    .from("fx_rates")
-    .select("rate")
-    .eq("pair", "USDTHB")
-    .maybeSingle();
-  return data ? Number(data.rate) : (ledger[0]?.usdThb ?? null);
 }

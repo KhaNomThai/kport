@@ -2,10 +2,14 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { SymbolSearch } from "@/components/symbol-search";
-import { computeHoldings, computePositions } from "@/lib/calc";
+import {
+  computeHoldings,
+  computePositions,
+  validateTransactions,
+} from "@/lib/calc";
 import { listPortfolios } from "@/lib/data/portfolio";
 import { getUsdThbRate } from "@/lib/data/prices";
-import { listTransactions } from "@/lib/data/transactions";
+import { listLedgers } from "@/lib/data/transactions";
 import { fmt, fmtPct, fmtSigned, thbSigned, tone } from "@/lib/format";
 import type { MarketQuote } from "@/lib/prices/finnhub";
 import {
@@ -155,7 +159,7 @@ async function Quote({ params }: Pick<PageProps<"/quote/[symbol]">, "params">) {
               <dd className="text-right">{profile.country || "—"}</dd>
               <dt className="text-muted">IPO date</dt>
               <dd className="text-right">{profile.ipo || "—"}</dd>
-              {profile.weburl.startsWith("https://") && (
+              {profile.weburl && (
                 <>
                   <dt className="text-muted">Website</dt>
                   <dd className="truncate text-right">
@@ -216,23 +220,26 @@ async function YourPosition({
   quote: MarketQuote;
 }) {
   const db = await createClient();
-  const [portfolios, fx] = await Promise.all([
+  // Average cost is per symbol, so this symbol's trades alone (one query for
+  // every portfolio) give the same numbers as the dashboard.
+  const [portfolios, fx, ledgers] = await Promise.all([
     listPortfolios(db),
     getUsdThbRate(db),
+    listLedgers(db, { symbol }),
   ]);
-  const ledgers = await Promise.all(
-    portfolios.map((p) => listTransactions(db, p.id)),
-  );
-  const rows = portfolios.map((p, i) => {
-    const ledger = ledgers[i] ?? [];
-    // Same holding maths as the dashboard: average cost is per portfolio.
-    const [holding] = computeHoldings(
-      computePositions(ledger).positions.filter((x) => x.symbol === symbol),
-      [{ symbol, ...quote, fetchedAt: "" }],
-      [],
-      fx?.rate ?? ledger[0]?.usdThb ?? 0,
-    );
-    return { ...p, holding };
+  const rows = portfolios.map((p) => {
+    const ledger = ledgers.get(p.id) ?? [];
+    // A broken ledger shows on its Transactions page; here it just has no numbers.
+    const broken = validateTransactions(ledger).length > 0;
+    const [holding] = broken
+      ? []
+      : computeHoldings(
+          computePositions(ledger).positions,
+          [{ symbol, ...quote, fetchedAt: "" }],
+          [],
+          fx?.rate ?? ledger[0]?.usdThb ?? 0,
+        );
+    return { ...p, holding, broken };
   });
 
   return (
@@ -258,12 +265,17 @@ async function YourPosition({
             </tr>
           </thead>
           <tbody>
-            {rows.map(({ id, name, holding: h }) => (
+            {rows.map(({ id, name, holding: h, broken }) => (
               <tr key={id} className="border-border border-t">
                 <td className="py-2 pr-4">
                   <Link href={`/portfolios/${id}`} className="hover:underline">
                     {name}
                   </Link>
+                  {broken && (
+                    <span className="text-loss block text-xs">
+                      Ledger needs fixing
+                    </span>
+                  )}
                 </td>
                 <td className={`${wide} py-2 pr-4 text-right tabular-nums`}>
                   {h ? fmt(h.shares, 4) : "—"}

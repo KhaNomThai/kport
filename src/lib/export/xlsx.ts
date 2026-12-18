@@ -1,4 +1,5 @@
 import * as XLSX from "xlsx";
+import { ledgerOrder } from "@/lib/calc";
 import type {
   Holding,
   MonthlyInvested,
@@ -151,18 +152,16 @@ export function buildWorkbook(d: WorkbookInput): Uint8Array {
           "Fee (USD)",
           "USD/THB",
         ],
-        ...[...d.ledger]
-          .sort((a, b) => a.date.localeCompare(b.date))
-          .map((t) => [
-            t.date, // plain YYYY-MM-DD text: never goes through Date/UTC
-            t.type,
-            t.symbol,
-            sec.get(t.symbol)?.name ?? "",
-            t.quantity,
-            t.priceUsd,
-            t.feeUsd,
-            t.usdThb,
-          ]),
+        ...[...d.ledger].sort(ledgerOrder).map((t) => [
+          t.date, // plain YYYY-MM-DD text: never goes through Date/UTC
+          t.type,
+          t.symbol,
+          sec.get(t.symbol)?.name ?? "",
+          t.quantity,
+          t.priceUsd,
+          t.feeUsd,
+          t.usdThb,
+        ]),
       ],
       [11, 6, 8, 28, 13, 12, 10, 9],
       { 4: "0.0000000", 5: USD, 6: USD, 7: "0.0000" },

@@ -20,6 +20,11 @@ export interface Transaction {
   feeUsd: number;
   /** USD→THB rate on the trade date. */
   usdThb: number;
+  /**
+   * Entry order, which stands for the order within a day (only dates are
+   * recorded). Missing for a row not saved yet: it sorts after saved ones.
+   */
+  seq?: number;
 }
 
 export interface Security {

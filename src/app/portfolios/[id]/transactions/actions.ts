@@ -56,11 +56,12 @@ export async function saveTransaction(
     // shortcut: read-check-write isn't atomic, so two tabs saving at once could
     // slip an oversell past; move the check into a Postgres function if that matters.
     const ledger = await listTransactions(db, portfolioId.data);
-    if (id && !ledger.some((t) => t.id === id))
-      return fail("Transaction not found.");
+    const existing = id ? ledger.find((t) => t.id === id) : undefined;
+    if (id && !existing) return fail("Transaction not found.");
     const change: LedgerChange = {
       kind: "upsert",
-      tx: { id: id ?? "new", ...input },
+      // An edit keeps its place in the day (seq); a new row goes last.
+      tx: { id: id ?? "new", seq: existing?.seq, ...input },
     };
     const problem = checkLedgerChange(ledger, change);
     if (problem) return fail(problem);
@@ -80,9 +81,9 @@ export async function saveTransaction(
     if (id) await updateTransaction(db, id, input);
     else await createTransaction(db, portfolioId.data, input);
   } catch (e) {
-    return fail(
-      e instanceof Error ? e.message : "Could not save the transaction.",
-    );
+    // Database details stay in the server log, not in the browser.
+    console.error("saveTransaction failed", e);
+    return fail("Could not save the transaction. Try again.");
   }
 
   revalidateLedgerPages();
@@ -103,9 +104,8 @@ export async function deleteTransaction(
     if (problem) return fail(problem);
     await deleteRow(db, id);
   } catch (e) {
-    return fail(
-      e instanceof Error ? e.message : "Could not delete the transaction.",
-    );
+    console.error("deleteTransaction failed", e);
+    return fail("Could not delete the transaction. Try again.");
   }
   revalidateLedgerPages();
   return { ok: true };

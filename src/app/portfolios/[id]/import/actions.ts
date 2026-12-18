@@ -31,20 +31,28 @@ const MAX_BYTES = 1_000_000; // a few thousand trades; Server Action bodies cap 
  * Both actions take the raw CSV text and re-parse it on the server: the
  * preview shown in the browser is never trusted for what gets inserted.
  */
+/** A problem with the user's file or request: its message is shown as is. */
+class ImportError extends Error {}
+
 async function load(portfolioId: string, text: string) {
   if (!z.uuid().safeParse(portfolioId).success)
-    throw new Error("Unknown portfolio.");
-  if (text.length > MAX_BYTES) throw new Error("File is too large (max 1 MB).");
+    throw new ImportError("Unknown portfolio.");
+  if (text.length > MAX_BYTES)
+    throw new ImportError("File is too large (max 1 MB).");
   const db = await createClient();
   const parsed = parseImportCsv(text);
-  if (parsed.format === null) throw new Error(parsed.error);
+  if (parsed.format === null) throw new ImportError(parsed.error);
   return { db, parsed, ledger: await listTransactions(db, portfolioId) };
 }
 
 const revalidateLedgerPages = () => revalidatePath("/portfolios", "layout");
 
-const message = (e: unknown) =>
-  e instanceof Error ? e.message : "Import failed.";
+/** Our own messages as is; database details stay in the server log. */
+function message(e: unknown) {
+  if (e instanceof ImportError) return e.message;
+  console.error("import failed", e);
+  return "Import failed. Try again.";
+}
 
 export async function previewImport(
   portfolioId: string,
@@ -100,10 +108,14 @@ export async function commitImport(
       fresh.map((p) => ({ ...p.tx!, importHash: p.hash! })),
     );
 
-    // Safety net: if the ledger changed between preview and insert, undo this batch.
-    if (
-      validateTransactions(await listTransactions(db, portfolioId)).length > 0
-    ) {
+    // Safety net: if the ledger changed between preview and insert, undo this
+    // batch. Only errors the import added count: an already-broken row shows
+    // on the Transactions page and shouldn't block every import.
+    const broken = new Set(
+      validateTransactions(ledger).map((e) => e.transactionId),
+    );
+    const after = validateTransactions(await listTransactions(db, portfolioId));
+    if (after.some((e) => !broken.has(e.transactionId))) {
       await deleteTransactions(db, ids);
       return {
         ok: false,
