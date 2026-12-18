@@ -1,10 +1,7 @@
 import { Suspense } from "react";
 import { computePositions, validateTransactions } from "@/lib/calc";
-import {
-  latestUsdThb,
-  listSecurities,
-  listTransactions,
-} from "@/lib/data/transactions";
+import { getUsdThbRate } from "@/lib/data/prices";
+import { listSecurities, listTransactions } from "@/lib/data/transactions";
 import { createClient } from "@/lib/supabase/server";
 import { TransactionsView } from "./transactions-view";
 
@@ -30,9 +27,10 @@ async function Ledger({
   const { id } = await params;
   const { add } = await searchParams;
   const db = await createClient();
-  const [transactions, securities] = await Promise.all([
+  const [transactions, securities, fx] = await Promise.all([
     listTransactions(db, id),
     listSecurities(db),
+    getUsdThbRate(db),
   ]);
   // Saves are validated, but two tabs saving at once can still slip an
   // oversell in. Show it here, where it can be fixed, instead of crashing.
@@ -63,7 +61,8 @@ async function Ledger({
         transactions={transactions}
         securities={securities}
         realizedBySell={realizedBySell}
-        defaultUsdThb={await latestUsdThb(db, transactions)}
+        // Today's cached rate, else the newest trade's.
+        defaultUsdThb={fx?.rate ?? transactions[0]?.usdThb ?? null}
         // The form validates the symbol like any typed one.
         addSymbol={typeof add === "string" ? add.toUpperCase() : undefined}
       />

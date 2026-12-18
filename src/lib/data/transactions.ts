@@ -183,16 +183,3 @@ export async function deleteTransactions(db: Db, ids: string[]): Promise<void> {
   if (ids.length > 0)
     check(await db.from("transactions").delete().in("id", ids));
 }
-
-/** Latest cached USD/THB (Step 8 fills fx_rates); falls back to the newest trade's rate. */
-export async function latestUsdThb(
-  db: Db,
-  ledger: Transaction[],
-): Promise<number | null> {
-  const { data } = await db
-    .from("fx_rates")
-    .select("rate")
-    .eq("pair", "USDTHB")
-    .maybeSingle();
-  return data ? Number(data.rate) : (ledger[0]?.usdThb ?? null);
-}

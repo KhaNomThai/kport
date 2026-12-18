@@ -4,13 +4,12 @@ import { SignOutButton } from "@/components/sign-out-button";
 import { SymbolSearch } from "@/components/symbol-search";
 import { combineSummaries } from "@/lib/calc";
 import { listPortfolios, loadPortfolios } from "@/lib/data/portfolio";
-import { fmt, fmtPct, tone } from "@/lib/format";
+import { fmt, fmtPct, thbSigned, tone } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
 import { NewPortfolioForm } from "./portfolio-forms";
 
 const link = "text-accent text-sm hover:underline";
 const thb = (n: number) => `฿${fmt(n, 0)}`;
-const thbSigned = (n: number) => `${n < 0 ? "-" : "+"}฿${fmt(Math.abs(n), 0)}`;
 
 export default function PortfoliosPage() {
   return (
