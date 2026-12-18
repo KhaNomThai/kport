@@ -1,0 +1,422 @@
+# KPort: สรุปโปรเจกต์ฉบับละเอียด
+
+เอกสารนี้อธิบายว่า KPort คืออะไร ใช้งานอย่างไร และข้างในทำงานอย่างไร ณ เวอร์ชัน **v0.1.0** (MVP, 2026-12-18)
+ใช้แทนแผนโปรเจกต์และชุด prompt ที่ใช้ตอนเริ่มสร้าง ซึ่งลบออกไปแล้วเพราะทำครบทุกข้อแล้ว
+ถ้าต้องการฉบับภาษาอังกฤษสำหรับคนภายนอก ให้อ่าน [README](../README.md) ส่วนรายการสิ่งที่เปลี่ยนในแต่ละเวอร์ชันอยู่ใน [CHANGELOG](../CHANGELOG.md)
+
+## สารบัญ
+
+1. [KPort คืออะไร](#1-kport-คืออะไร)
+2. [การใช้งานตั้งแต่ต้นจนจบ](#2-การใช้งานตั้งแต่ต้นจนจบ)
+3. [หน้าเว็บและ route ทั้งหมด](#3-หน้าเว็บและ-route-ทั้งหมด)
+4. [สถาปัตยกรรม](#4-สถาปัตยกรรม)
+5. [Tech stack](#5-tech-stack)
+6. [Data model](#6-data-model)
+7. [Calculation engine](#7-calculation-engine)
+8. [ราคาหุ้นและค่าเงิน](#8-ราคาหุ้นและค่าเงิน)
+9. [Import และ Export](#9-import-และ-export)
+10. [Security](#10-security)
+11. [โครงสร้างโฟลเดอร์](#11-โครงสร้างโฟลเดอร์)
+12. [Testing และ CI](#12-testing-และ-ci)
+13. [Deploy และการดูแลระบบ](#13-deploy-และการดูแลระบบ)
+14. [ข้อจำกัดที่รู้อยู่แล้วและงานต่อไป](#14-ข้อจำกัดที่รู้อยู่แล้วและงานต่อไป)
+15. [ประวัติการพัฒนา](#15-ประวัติการพัฒนา)
+
+---
+
+## 1. KPort คืออะไร
+
+KPort เป็นเว็บติดตามพอร์ตหุ้นและ ETF สหรัฐฯ ส่วนตัว สร้างมาแทน Google Sheet "Portfolio Tracker"
+
+**ปัญหาที่แก้:** โบรกเกอร์และ Google Finance แสดงพอร์ตหุ้นสหรัฐฯ เป็นดอลลาร์ แต่คนที่ลงทุนจากไทยอยากรู้ว่าใส่เงินไปกี่**บาท** และตอนนี้มีมูลค่ากี่บาท
+กำไรขาดทุนในรูปบาทมีสองส่วน ส่วนแรกมาจากราคาหุ้น อีกส่วนมาจากค่าเงิน USD/THB ที่เปลี่ยนไป KPort แยกสองส่วนนี้ให้เห็นชัด
+
+**หลักการสำคัญ:**
+
+- **Transaction ledger เป็นแหล่งข้อมูลจริงเพียงแหล่งเดียว** ระบบเก็บแค่รายการซื้อขาย ส่วน holdings, ต้นทุน และกำไร**คำนวณใหม่ทุกครั้ง** ไม่เก็บลงฐานข้อมูล ตัวเลขจึงไม่มีทางไม่ตรงกับรายการซื้อขาย
+- **ทุกรายการบันทึกอัตรา USD/THB ของวันที่ซื้อขาย** ต้นทุนเป็นบาทจึงตรงกับเงินบาทที่จ่ายไปจริง
+- **ใช้วิธี average cost** แยกคำนวณทีละ symbol ตามลำดับวันที่
+- **แสดงผลเป็นบาท** มีดอลลาร์ประกอบ และ export กลับไปเป็น Excel ได้
+
+**ผู้ใช้:** ตอนนี้ใช้คนเดียว แต่ฐานข้อมูลออกแบบให้หลายคนใช้ได้ ข้อมูลของแต่ละคนแยกกันด้วย Row Level Security
+**URL:** https://kport.kulac.dev (ต้อง login ด้วย magic link)
+
+---
+
+## 2. การใช้งานตั้งแต่ต้นจนจบ
+
+```mermaid
+flowchart LR
+    L["Login<br/>(magic link)"] --> I["Import CSV<br/>จาก Google Sheet"]
+    L --> T["เพิ่มรายการเอง<br/>/transactions"]
+    I --> D["Dashboard"]
+    T --> D
+    D --> P["Update prices<br/>หรือใส่ราคาเอง"]
+    P --> D
+    D --> E["Export<br/>Excel / CSV / JSON"]
+```
+
+1. **Login** ที่ `/login` ด้วยการกรอกอีเมล ระบบจะส่งลิงก์ไปให้ (magic link ไม่ต้องใช้รหัสผ่าน) กดลิงก์แล้วระบบจะพาผ่าน `/auth/callback` ไปที่ `/dashboard`
+   ถ้าเปิด `/dashboard`, `/transactions` หรือ `/import` ตอนยังไม่ login จะถูกพากลับไปที่ `/login`
+2. **ใส่ข้อมูลครั้งแรก** ที่ `/import` ทำได้สองแบบ:
+   - วาง/เลือกไฟล์ CSV จากแท็บ "Transactions" ของ Google Sheet แล้วดู preview ก่อนกดยืนยัน ในตารางจะมีป้ายบอกทุกแถวว่าเป็น `new`, `duplicate` หรือ `error`
+   - นำเข้าแท็บ "Tickers" เพื่อใส่ sector และประเภท (Stock/ETF) ของแต่ละ symbol
+   - import ไฟล์เดิมซ้ำได้ แถวที่มีอยู่แล้วจะถูกข้ามไปเอง
+3. **บันทึกการซื้อขายใหม่** ที่ `/transactions` กรอกวันที่, BUY/SELL, symbol, จำนวนหุ้น (ทศนิยมได้ถึง 7 ตำแหน่งขึ้นไป), ราคา USD, ค่าธรรมเนียม USD และอัตรา USD/THB ของวันนั้น
+   - ถ้าเป็น symbol ใหม่ ฟอร์มจะถามชื่อ ประเภท และ sector เพิ่ม
+   - แก้ไขหรือลบรายการเก่าได้ แต่ถ้าการแก้ไขทำให้รายการ SELL ที่ตามมาขายเกินจำนวนที่ถืออยู่ ระบบจะปฏิเสธ
+4. **ดู Dashboard** ที่ `/dashboard` (หัวข้อ 3 อธิบายว่ามีส่วนไหนบ้าง)
+5. **อัปเดตราคา** ทำได้สามทาง:
+   - กดปุ่ม **Update prices** จะดึงราคาเฉพาะหุ้นที่เราถืออยู่ ราคาที่ดึงมาไม่ถึง 15 นาทีจะไม่ดึงซ้ำ
+   - ระบบอัปเดตเองทุกวันทำการตอน 05:00 เวลาไทย ซึ่งเป็นช่วงหลังตลาดสหรัฐฯ ปิด
+   - ถ้า symbol ไหน Finnhub ไม่มีราคา ให้**ใส่ราคาเอง** (manual override) ราคาที่ใส่เองจะใช้ก่อนราคาตลาดเสมอ จนกว่าจะลบออก
+6. **Export** ผ่านเมนู Export มีให้เลือก:
+   - Excel (`.xlsx`) มี 3 sheet คือ Summary, Holdings และ Transactions
+   - CSV ของ transactions หรือ holdings แบบ UTF-8 มี BOM จึงเปิดใน Excel แล้วภาษาไม่เพี้ยน
+   - JSON backup ที่นำกลับเข้ามาทาง `/import` ได้
+
+---
+
+## 3. หน้าเว็บและ route ทั้งหมด
+
+| Path                  | ประเภท                     | ทำอะไร                                                                    | ต้อง login                                    |
+| --------------------- | -------------------------- | ------------------------------------------------------------------------- | --------------------------------------------- |
+| `/`                   | Page                       | หน้าแรกสั้นๆ มีปุ่มไป dashboard                                           | ไม่                                           |
+| `/login`              | Page + Server Action       | ฟอร์มขอ magic link                                                        | ไม่                                           |
+| `/auth/callback`      | Route Handler              | แลก code จากลิงก์อีเมลเป็น session (cookie)                               | ไม่                                           |
+| `/dashboard`          | Page + Server Actions      | ภาพรวมพอร์ต, อัปเดตราคา, ใส่ราคาเอง                                       | ใช่                                           |
+| `/transactions`       | Page + Server Actions      | ตาราง ledger, เพิ่ม/แก้/ลบ                                                | ใช่                                           |
+| `/import`             | Page + Server Actions      | อัปโหลดไฟล์ → preview → commit                                            | ใช่                                           |
+| `/api/prices/refresh` | Route Handler (GET/POST)   | POST จากผู้ใช้: refresh symbol ของตัวเอง / GET จาก cron: refresh ทุก symbol | session หรือ `CRON_SECRET`                    |
+| `/api/export`         | Route Handler (GET)        | สร้างไฟล์ xlsx / csv / json ตาม query `?format=`                          | ใช่                                           |
+| `/api/health`         | Route Handler (GET)        | ตอบ `{status, commit, time}` ไว้เช็คว่าเว็บยังทำงานและ deploy commit ไหน  | ไม่                                           |
+
+**ส่วนประกอบของ Dashboard:**
+
+- **Hero:** มูลค่าพอร์ตเป็นบาท, total gain (unrealized + realized) และการเปลี่ยนแปลงวันนี้
+- **KPI cards:** ต้นทุน, unrealized gain, realized gain, return % (บาทและดอลลาร์) และ avg buy FX
+- **Allocation strip:** แถบสัดส่วนของแต่ละหุ้น
+- **Where the gain comes from:** แยกกำไรว่ามาจากราคาหุ้นเท่าไร และมาจากค่าเงินเท่าไร
+- **Allocation by sector / asset type**
+- **Best & worst performers** และ **Biggest moves today**
+- **Holdings table:** เรียงตามคอลัมน์ได้ มีแถว total และมีป้ายบอกที่มาของราคา (market / manual / none)
+- **Money invested per month:** กราฟแท่งเงินที่ลงทุนแต่ละเดือนเป็นบาท (Recharts)
+- **Empty state:** ถ้ายังไม่มีรายการ จะชวนไปหน้า import
+
+---
+
+## 4. สถาปัตยกรรม
+
+```mermaid
+flowchart LR
+    U[Browser] -->|"pages, Server Actions"| N["Next.js on Vercel"]
+    C["Vercel Cron<br/>22:00 UTC Mon-Fri"] -->|"GET + CRON_SECRET"| R["/api/prices/refresh"]
+    N --- R
+    N -->|"user session, RLS"| DB[("Supabase Postgres")]
+    N -->|"magic link"| A["Supabase Auth"]
+    R -->|"secret key: price cache"| DB
+    R -->|quotes| F[Finnhub]
+    R -->|"USD/THB"| X[Frankfurter]
+```
+
+**ข้อมูลไหลอย่างไรเวลาเปิด Dashboard:**
+
+1. `src/proxy.ts` (ใน Next.js 16 คือ middleware เดิม) รันก่อนทุก request โดย refresh session cookie ของ Supabase และพาคนที่ยังไม่ login ออกจากหน้าที่ต้อง login
+2. **Server Component** ของหน้าเรียก `loadPortfolio()` ใน `src/lib/data/portfolio.ts` ซึ่งดึง transactions, securities, quotes, manual prices และ FX ด้วย **session ของผู้ใช้** RLS จึงกรองให้เหลือแค่แถวของผู้ใช้คนนั้นเอง
+3. `resolveQuotes()` เลือกราคาของแต่ละ symbol ตามลำดับ: ราคาที่ใส่เอง → ราคาตลาดใน cache → ไม่มีราคา
+4. **Calc engine** (`src/lib/calc`) ซึ่งเป็น pure function ไม่มี I/O คำนวณ holdings, summary และยอดเงินลงทุนรายเดือน
+5. ส่ง HTML ที่ render เสร็จแล้วไปที่ browser มีแค่ส่วนที่ต้องโต้ตอบเท่านั้นที่เป็น Client Component เช่นตารางที่เรียงได้ กราฟ และฟอร์ม
+
+**เวลาแก้ข้อมูล:** ทุก mutation เป็น **Server Action** ซึ่งก็คือ POST endpoint สาธารณะ จึงต้องตรวจซ้ำบน server ทุกครั้ง:
+Zod validate input → โหลด ledger ทั้งหมด → ลองใส่การเปลี่ยนแปลงแล้ว replay ทั้ง ledger (`checkLedgerChange`) → ถ้าผ่านค่อยเขียนลง DB → `revalidatePath` ให้หน้าที่เกี่ยวข้องโหลดตัวเลขใหม่
+
+**เหตุผลเบื้องหลังการออกแบบ:**
+
+- **Calc engine แยกเป็น pure function** ทำให้ test ได้ครบโดยไม่ต้องมี DB หรือ network และ dashboard กับ export ใช้ engine ตัวเดียวกัน ตัวเลขจึงตรงกันเสมอ
+- **`src/lib/data` เป็นที่เดียวที่คุยกับ DB** ถ้าต้องแก้ query ก็รู้ว่าต้องไปแก้ที่ไหน
+- **ราคาเป็น cache ที่ทุกคนใช้ร่วมกัน** (ตาราง `quotes`, `fx_rates`) และมีแต่ server เท่านั้นที่เขียนได้ ผ่าน secret key API key จึงไม่หลุดไปถึง browser และผู้ใช้หลายคนที่ถือหุ้นตัวเดียวกันก็ไม่ต้องยิง API ซ้ำ
+- **Export ทำใน Route Handler** library SheetJS ที่ขนาดใหญ่จึงไม่ถูกส่งไปที่ browser
+
+---
+
+## 5. Tech stack
+
+| ชั้น       | เทคโนโลยี                                      | เวอร์ชัน                     | ใช้ทำอะไร / ทำไมเลือก                                                                          |
+| ---------- | ---------------------------------------------- | ---------------------------- | ---------------------------------------------------------------------------------------------- |
+| Framework  | **Next.js** (App Router, `src/`)               | 16.5                         | ทั้ง frontend และ backend อยู่ใน repo เดียว, Server Components, Server Actions, Route Handlers |
+| UI library | **React**                                      | 19.3                         | มากับ Next.js                                                                                  |
+| ภาษา       | **TypeScript** (strict)                        | 5                            | จับ bug ตั้งแต่ตอน compile โดยเฉพาะ type ของ DB ที่ generate มาจาก schema                      |
+| Styling    | **Tailwind CSS**                               | 4.3                          | เขียน style ใน className, รองรับ dark mode และ responsive ได้ง่าย                              |
+| Charts     | **Recharts**                                   | 3.11                         | กราฟเงินลงทุนรายเดือน                                                                          |
+| Database   | **Supabase Postgres**                          | —                            | Postgres จริง มี RLS และมี free tier                                                           |
+| Auth       | **Supabase Auth** ผ่าน `@supabase/ssr`         | ssr 0.12 / js 2.120          | magic link และ session ใน cookie ใช้ได้ทั้ง Server Component และ proxy                         |
+| Migrations | **Supabase CLI**                               | 3.7                          | schema อยู่ใน `supabase/migrations` และติดตามใน git                                            |
+| Validation | **Zod**                                        | 4.6                          | schema เดียวกันใช้ได้ทั้งฟอร์มใน browser และ Server Action                                     |
+| เลขเงิน    | **decimal.js**                                 | 10.6                         | ไม่มีปัญหา float (`0.1 + 0.2 ≠ 0.3`) ซึ่งสำคัญกับหุ้นที่เป็นเศษส่วนและเงิน                     |
+| CSV        | **PapaParse**                                  | 5.7                          | parse CSV ที่มี quote, comma และแถวว่าง                                                        |
+| Excel      | **SheetJS (xlsx)**                             | 0.20.3 (จาก CDN ของ SheetJS) | ตัวบน npm ค้างที่ 0.18.5 และมี security advisory จึงติดตั้งจาก CDN ทางการ                       |
+| ราคาหุ้น   | **Finnhub** quote API                          | —                            | free tier 60 calls/นาที มี price และ previous close                                            |
+| ค่าเงิน    | **Frankfurter** API                            | —                            | ฟรีและไม่ต้องใช้ key ใช้อัตรา ECB                                                              |
+| Testing    | **Vitest** + coverage-v8                       | 5.1                          | เร็วและใช้ config ร่วมกับ TypeScript ได้                                                       |
+| Quality    | **ESLint** (eslint-config-next), **Prettier**  | 10 / 3.10                    | lint และ format ให้เหมือนกันทั้ง repo                                                          |
+| CI         | **GitHub Actions**                             | —                            | รัน lint, typecheck, test และ build ทุก push และ PR                                            |
+| Hosting    | **Vercel** + Vercel Cron                       | —                            | deploy อัตโนมัติจาก `main` และมี preview URL ทุก PR                                            |
+| DNS        | **Cloudflare**                                 | —                            | CNAME `kport` แบบ DNS only (เมฆสีเทา) ชี้ไป Vercel                                             |
+
+**ฟอนต์:** IBM Plex Sans
+**ไม่ได้ใช้ shadcn/ui** แม้ในแผนจะระบุไว้ว่าเป็นตัวเลือก เพราะ component ที่ต้องใช้มีไม่มาก เขียนด้วย Tailwind ตรงๆ ง่ายกว่า
+
+---
+
+## 6. Data model
+
+schema อยู่ใน `supabase/migrations/` ส่วน type ฝั่ง TypeScript generate ด้วย `npm run db:types` ไปไว้ที่ `src/types/database.ts`
+
+| Table           | Key                       | เก็บอะไร                                                                                                                      | ใครเข้าถึงได้                                     |
+| --------------- | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| `portfolios`    | `id`                      | พอร์ตของผู้ใช้ ตอนนี้มีคนละ 1 พอร์ต (MyPort)                                                                                  | เจ้าของ                                           |
+| `securities`    | (`user_id`, `symbol`)     | ชื่อ, `asset_type` (Stock/ETF), sector, exchange ของแต่ละ symbol                                                              | เจ้าของ                                           |
+| `transactions`  | `id`                      | `trade_date`, `type` (BUY/SELL), `symbol`, `quantity` numeric(20,10), `price_usd`, `fee_usd`, `usd_thb`, `note`, `import_hash` | เจ้าของ                                           |
+| `manual_prices` | (`user_id`, `symbol`)     | ราคาและ prev close ที่ผู้ใช้ใส่เอง                                                                                            | เจ้าของ                                           |
+| `quotes`        | `symbol`                  | cache ราคาตลาด: `price`, `prev_close`, `fetched_at`                                                                           | อ่าน: ทุกคนที่ login / เขียน: server (secret key) |
+| `fx_rates`      | `pair` (เช่น `USDTHB`)    | cache อัตราแลกเปลี่ยน                                                                                                         | อ่าน: ทุกคนที่ login / เขียน: server (secret key) |
+
+**รายละเอียดที่ควรรู้:**
+
+- ทุกตารางของผู้ใช้มี `user_id default auth.uid()` และ RLS policy `(select auth.uid()) = user_id` ครบทั้ง select, insert, update และ delete
+- `check` constraint กันข้อมูลเสียตั้งแต่ระดับ DB เช่น `quantity > 0`, `price_usd > 0`, `fee_usd >= 0`, symbol ต้องเป็นตัวพิมพ์ใหญ่ และ type ต้องเป็น BUY หรือ SELL เท่านั้น
+- `unique (user_id, import_hash)` กัน import แถวเดียวกันซ้ำในระดับ DB
+- foreign key `(portfolio_id, user_id)` ทำให้ transaction อ้างอิงพอร์ตของคนอื่นไม่ได้
+- `trade_date` เป็น `date` ธรรมดา ฝั่งโค้ดใช้ string `YYYY-MM-DD` ตลอด ไม่แปลงผ่าน UTC เพื่อไม่ให้วันที่เลื่อน
+- **ไม่มีตาราง holdings** เพราะ holdings คำนวณจาก transactions เสมอ
+
+---
+
+## 7. Calculation engine
+
+อยู่ที่ `src/lib/calc/` เป็น pure function ทั้งหมดและใช้ `decimal.js` ทุกจุด (อ่านเพิ่มที่ `src/lib/calc/README.md`)
+
+| Function                | Input → Output                                                                                                   |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `validateTransactions`  | ledger → error ถ้ามีรายการที่ขายเกินจำนวนที่ถืออยู่                                                              |
+| `computePositions`      | ledger → shares, costUSD, costTHB และ realized ของแต่ละ symbol (replay ตามวันที่ ในวันเดียวกันให้ BUY มาก่อน SELL) |
+| `computeHoldings`       | positions + ราคา + fxNow → value, unrealized, ส่วนที่มาจากราคา/ค่าเงิน, today, return % และ weight              |
+| `computeSummary`        | holdings → ยอดรวมของทั้งพอร์ต, avg buy FX และ allocation                                                         |
+| `monthlyInvested`       | ledger → ผลรวมเงินที่ใช้ BUY เป็นบาท แยกตาม `YYYY-MM`                                                            |
+
+**สูตรหลัก (average cost):**
+
+```
+BUY  q @ p, fee, fx:  shares += q;  costUSD += q·p + fee;  costTHB += (q·p + fee)·fx
+SELL q @ p, fee, fx:  f = q / shares
+                      realizedUSD += (q·p − fee) − costUSD·f
+                      realizedTHB += (q·p − fee)·fx − costTHB·f
+                      shares −= q;  costUSD −= costUSD·f;  costTHB −= costTHB·f
+
+valueTHB       = shares · priceNow · fxNow
+unrealizedTHB  = valueTHB − costTHB
+  จากราคาหุ้น   = (valueUSD − costUSD) · fxNow
+  จากค่าเงิน    = costUSD · fxNow − costTHB          (สองส่วนนี้รวมกันได้ unrealizedTHB พอดี)
+today THB      = shares · (priceNow − prevClose) · fxNow
+```
+
+**การปัดเศษ:** ปัดเฉพาะตอนแสดงผล ใน card แสดง THB 0 ตำแหน่ง ในตาราง 2 ตำแหน่ง, USD 2 ตำแหน่ง, จำนวนหุ้นในหน้า holdings 4 ตำแหน่ง และในหน้า transactions 7 ตำแหน่ง
+README มีตัวอย่างที่คำนวณด้วยมือไว้ (ซื้อ 10 หุ้น แล้วขาย 4 หุ้น)
+
+---
+
+## 8. ราคาหุ้นและค่าเงิน
+
+ไฟล์อยู่ที่ `src/lib/prices/`
+
+- `finnhub.ts`: `getQuote(symbol)` ดึง price และ prev close ถ้าเจอ 429 จะโยน `RateLimitError`
+- `fx.ts`: `getUsdThb()` ดึงอัตราจาก Frankfurter
+- `cache.ts`: `isFresh` และ `staleSymbols` ถือว่าราคาที่ดึงมาไม่ถึง **15 นาที**ยังใช้ได้
+- `refresh.ts`: `refreshPrices(symbols)` เรียก API ทีละตัวโดยเว้นช่วงระหว่างแต่ละครั้ง และหยุดทันทีเมื่อเจอ 429 แล้วเขียนผลลง `quotes` และ `fx_rates` ด้วย admin client (secret key)
+- `resolve.ts`: `resolveQuotes` เลือกระหว่าง manual → market → none ถ้าไม่มีราคาเลย engine จะใช้ avg cost แทน และ UI จะแสดงป้ายเตือน
+- ถ้ายังไม่เคยดึง FX มาเลย ระบบจะใช้อัตราของรายการซื้อขายล่าสุดแทน
+
+**Cron:** `vercel.json` ตั้งไว้ที่ `0 22 * * 1-5` (22:00 UTC จันทร์–ศุกร์ หรือ 05:00 เวลาไทย) ซึ่งหลังตลาดสหรัฐฯ ปิดแล้ว ทั้งช่วงที่ใช้ EST และ EDT
+Vercel เรียก `GET /api/prices/refresh` พร้อมส่ง header `Authorization: Bearer $CRON_SECRET` มาด้วย route จะเทียบค่า secret แบบ constant-time แล้ว refresh ทุก symbol ที่มีคนถืออยู่
+
+---
+
+## 9. Import และ Export
+
+### Import (`src/lib/import/`, `src/app/import/`)
+
+`parseImportCsv` ดู header เพื่อเดาว่าไฟล์เป็นรูปแบบไหน:
+
+| Format    | มาจาก                                       | ตัวอย่าง header                                       |
+| --------- | ------------------------------------------- | ----------------------------------------------------- |
+| `sheet`   | แท็บ "Transactions" ใน Google Sheet         | Date, Type, Symbol, Price (USD), USD/THB on trade date |
+| `kport`   | ไฟล์ CSV ที่ KPort export ออกมา             | date, type, symbol, price_usd, fee_usd, usd_thb       |
+| `tickers` | แท็บ "Tickers" ใน Google Sheet              | Symbol, Asset type, Sector, What it is                |
+| `backup`  | JSON backup ของ KPort (ไฟล์ขึ้นต้นด้วย `{`) | —                                                     |
+
+- รับตัวเลขที่มีสัญลักษณ์สกุลเงินและ comma คั่นหลักพันได้ และข้ามคอลัมน์ที่ไม่รู้จักกับแถวว่าง
+- **กันข้อมูลซ้ำด้วย content hash:** `importHash` สร้าง hash จาก date, type, symbol, quantity, price, fee และ fx โดยแปลงตัวเลขให้อยู่ในรูปเดียวกันก่อน รายการที่พิมพ์เองก็ถูกจับว่าซ้ำได้เหมือนกัน
+  ข้อแลกคือถ้ามีรายการเหมือนกันทุกช่องสองรายการในวันเดียวกันจริงๆ ระบบจะเห็นเป็นรายการเดียว
+- **Server ไม่เชื่อ preview จาก browser:** `previewImport` และ `commitImport` รับข้อความ CSV ดิบ แล้ว parse ใหม่บน server ทุกครั้ง
+- ถ้าหลัง insert แล้ว ledger มีรายการที่ขายเกินจำนวนที่ถือ (เช่น มีการแก้ข้อมูลระหว่างดู preview) ระบบจะลบ batch นั้นทิ้งทั้งหมด
+
+### Export (`src/lib/export/`, `/api/export`)
+
+- `buildWorkbook` สร้างไฟล์ xlsx มี 3 sheet คือ Summary, Holdings และ Transactions
+  ไม่มีหัวตารางตัวหนา เพราะ SheetJS รุ่นฟรีเขียน style ไม่ได้ และไม่มีคอลัมน์ Amount (THB) เพราะต้องคำนวณด้วย float นอก engine
+- `transactionsCsv` และ CSV ของ holdings ใส่ BOM ไว้หน้าไฟล์ Excel จึงอ่าน UTF-8 ได้ถูกต้อง
+- `backupJson` รวม transactions, securities และ manual prices ไว้ในไฟล์เดียว
+- มี **round-trip test** ยืนยันว่า export แล้ว import กลับมาได้ transactions เหมือนเดิม
+
+---
+
+## 10. Security
+
+| ชั้น          | ทำอะไรไว้                                                                                                               |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Auth          | magic link ผ่าน Supabase, session อยู่ใน cookie, `proxy.ts` refresh session และกั้นหน้าที่ต้อง login                    |
+| Database      | เปิด RLS ทุกตาราง, `revoke all` จาก `anon`, policy ให้เข้าถึงได้เฉพาะแถวของตัวเอง, cache ราคาให้ผู้ใช้อ่านได้อย่างเดียว |
+| Input         | Zod ตรวจทั้งใน browser และใน Server Action และ DB มี `check` constraint อีกชั้น                                          |
+| Business rule | replay ทั้ง ledger ก่อนเขียนทุกครั้ง จึงขายเกินจำนวนที่ถือไม่ได้                                                        |
+| Secrets       | key อยู่ใน `.env.local` และใน env ของ Vercel เท่านั้น มีแค่ค่า `NEXT_PUBLIC_*` ที่ไปถึง browser                          |
+| Secret key    | `SUPABASE_SECRET_KEY` ข้าม RLS ได้ จึงใช้แค่ใน `src/lib/supabase/admin.ts` สำหรับเขียน cache ราคาและงานของ cron         |
+| Cron          | ต้องมี `CRON_SECRET` และเทียบค่าแบบ constant-time                                                                       |
+| HTTP headers  | `next.config.ts` ใส่ CSP (`frame-ancestors`, `base-uri`, `form-action`, `object-src`), HSTS, `nosniff`, Referrer-Policy และ Permissions-Policy |
+| Repo          | ไฟล์ที่มีข้อมูลการซื้อขายจริง (golden fixture) อยู่ใน `.gitignore` และสแกน history แล้วไม่พบ key                        |
+
+**ทดสอบ RLS:** `supabase/tests/rls_check.sql` สร้าง user ขึ้นมาสองคนแล้วพิสูจน์ว่าแต่ละคนอ่านหรือเขียนแถวของอีกคนไม่ได้ script รันใน transaction ที่ rollback ทิ้งตอนจบ จึงไม่เหลือข้อมูลค้าง
+
+---
+
+## 11. โครงสร้างโฟลเดอร์
+
+```
+src/
+  app/
+    (auth)/login/        หน้า login + Server Action ส่ง magic link
+    auth/callback/       แลก code เป็น session
+    dashboard/           page, sections, holdings-table, monthly-chart, prices-panel, actions
+    transactions/        page, transaction-form, format, actions
+    import/              page, import-view, actions
+    api/prices/refresh/  refresh cache ราคา (ผู้ใช้กดเอง / cron)
+    api/export/          xlsx / csv / json
+    api/health/          liveness check
+  components/            ExportMenu, SignOutButton
+  lib/
+    calc/                calculation engine (pure, ไม่มี I/O) + tests
+    data/                query ทั้งหมดที่คุยกับ Supabase (loadPortfolio, listTransactions, ...)
+    prices/              Finnhub, Frankfurter, cache, refresh, resolve
+    import/              parse CSV, preview, import hash
+    export/              csv, json, xlsx builders
+    transactions/        Zod schema ของฟอร์ม + ตรวจ ledger
+    supabase/            client ของ browser, server, proxy และ admin + อ่าน env
+  types/                 database.ts (generated), portfolio types
+  proxy.ts               session + route guard
+supabase/
+  migrations/            schema + RLS
+  tests/rls_check.sql    ทดสอบว่าผู้ใช้แต่ละคนเห็นแค่ข้อมูลของตัวเอง
+tests/
+  golden.test.ts         เทียบกับตัวเลขจาก Google Sheet จริง
+  smoke.test.ts
+  fixtures/              (gitignored) ข้อมูลการซื้อขายจริง
+.github/workflows/ci.yml
+vercel.json              cron
+next.config.ts           security headers
+```
+
+---
+
+## 12. Testing และ CI
+
+| ประเภท           | ไฟล์                                  | ตรวจอะไร                                                                                                       |
+| ---------------- | ------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Unit: engine     | `src/lib/calc/calc.test.ts`           | average cost, การขาย, fee, การขายเกินจำนวน, ส่วนที่มาจากราคา + ค่าเงินรวมกันได้ unrealized พอดี (property test) |
+| Unit: ledger     | `src/lib/transactions/*.test.ts`      | การแก้หรือลบรายการเก่าที่ทำให้ SELL ทีหลังขายเกินจำนวน                                                          |
+| Unit: import     | `src/lib/import/import.test.ts`       | ทุก format, ตัวเลขที่มีสัญลักษณ์และ comma, ข้อมูลซ้ำ                                                           |
+| Unit: prices     | `src/lib/prices/prices.test.ts`       | mock `fetch`, 429, อายุของ cache, การเลือกราคา                                                                 |
+| Unit: export     | `src/lib/export/export.test.ts`       | xlsx, csv, json และ round-trip                                                                                 |
+| Golden           | `tests/golden.test.ts`                | replay รายการซื้อขายจริง 33 รายการ แล้วเทียบกับ Google Sheet (cost ฿59,006.16 / value ฿64,437.32 / gain +฿5,431.16) |
+| RLS              | `supabase/tests/rls_check.sql`        | ผู้ใช้แต่ละคนเห็นแค่ข้อมูลของตัวเอง                                                                            |
+
+- ตอนนี้มี **66 tests** ผ่านทั้งหมด
+- golden test จะ **skip ใน CI** เพราะ fixture เป็นข้อมูลจริงและไม่อยู่ใน git ไฟล์ต้นฉบับอยู่แค่ในเครื่อง (`tests/fixtures/sheet-transactions.csv`) ควรเก็บสำรองไว้เอง
+- **CI** (`.github/workflows/ci.yml`) รัน `npm ci` → lint → typecheck → test → build ตอน build ไม่มี secret ใดๆ เพื่อยืนยันว่า build ได้แม้ env จะว่าง
+
+**คำสั่งที่ใช้บ่อย:**
+
+| คำสั่ง                                 | ทำอะไร                                    |
+| -------------------------------------- | ----------------------------------------- |
+| `npm run dev`                          | dev server ที่ http://localhost:3000       |
+| `npm run lint` / `npm run typecheck`   | ESLint / `tsc --noEmit`                   |
+| `npm test` / `npm run coverage`        | Vitest / พร้อม coverage                   |
+| `npm run build`                        | production build                          |
+| `npx prettier --write src`             | format โค้ด (ต้องรันก่อน commit)          |
+| `npm run db:types`                     | generate type ใหม่จาก schema บน Supabase  |
+
+---
+
+## 13. Deploy และการดูแลระบบ
+
+- **Vercel** deploy อัตโนมัติเมื่อ merge เข้า `main` และทุก PR จะได้ preview URL (`kport-*-khanomthais-projects.vercel.app`)
+- **Domain:** `kport.kulac.dev` ตั้ง CNAME ที่ Cloudflare แบบ DNS only
+- **Environment variables** ต้องตั้งทั้งใน Production และ Preview:
+
+| ตัวแปร                                 | อยู่ที่           | ใช้ทำอะไร                                         |
+| -------------------------------------- | ----------------- | ------------------------------------------------- |
+| `NEXT_PUBLIC_SUPABASE_URL`             | browser + server  | URL ของ Supabase                                  |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | browser + server  | public key (ข้อมูลมี RLS คุ้มครองอยู่)            |
+| `SUPABASE_SECRET_KEY`                  | server เท่านั้น   | เขียน cache ราคา, ข้าม RLS                        |
+| `FINNHUB_API_KEY`                      | server เท่านั้น   | ดึงราคาหุ้น                                       |
+| `CRON_SECRET`                          | server เท่านั้น   | อนุญาตให้ cron เรียก refresh                      |
+
+- **Supabase Auth:** ต้องตั้ง Site URL เป็นโดเมน production และเพิ่ม Redirect URLs ของ production, preview (`https://kport-*-khanomthais-projects.vercel.app/**`) และ localhost
+- **เช็คว่าเว็บยังทำงาน:** `curl https://kport.kulac.dev/api/health` ค่า `commit` ต้องตรงกับ commit ล่าสุดบน `main`
+- **แก้ schema:** สร้าง migration ใหม่ใน `supabase/migrations/` → `npx supabase db push` → `npm run db:types`
+- **ออกเวอร์ชันใหม่:** เพิ่มหัวข้อใน `CHANGELOG.md` → merge → ติด tag `vX.Y.Z` บน `main` → สร้าง GitHub Release
+
+**Workflow ของ repo:** ทำงานบน feature branch แยกต่อ step/งาน, ใช้ Conventional Commits, PR ต้องตั้ง base เป็น `main` เสมอ และให้เจ้าของ repo เป็นคน merge เอง
+
+---
+
+## 14. ข้อจำกัดที่รู้อยู่แล้วและงานต่อไป
+
+**Shortcut ที่จดไว้ในโค้ด** (ค้นได้ด้วย `grep -rn "shortcut:" src`):
+
+| ที่                                | ข้อจำกัด                                                                         | ควรแก้เมื่อ                     |
+| ---------------------------------- | -------------------------------------------------------------------------------- | ------------------------------- |
+| `src/app/transactions/actions.ts`  | ตรวจ ledger แล้วเขียน แต่ไม่ได้ทำแบบ atomic ถ้าบันทึกพร้อมกันสองแท็บอาจขายเกินจำนวนที่ถือได้ | ย้ายไปทำใน Postgres function (RPC) |
+| `src/app/dashboard/sections.tsx`   | total gain % คิดจากต้นทุนที่ยังถืออยู่ ถ้าขายออกไปเยอะ % จะดูสูงเกินจริง         | เปลี่ยนเป็น money-weighted return |
+| `src/lib/data/transactions.ts`     | ผู้ใช้หนึ่งคนมีได้แค่ 1 พอร์ต                                                     | เมื่อทำหลายพอร์ต                |
+| `src/app/import/actions.ts`        | ตอน restore backup จะไม่สนใจข้อมูลพอร์ตในไฟล์                                    | เมื่อทำหลายพอร์ต                |
+
+**ยังไม่ได้ทดสอบบน production:** login บนมือถือ, เพิ่ม/import/export, เปิดไฟล์ใน Excel จริง, จอกว้าง 360px, dark mode และ cron รอบแรก
+
+**งานต่อไปที่เสนอไว้:**
+
+1. เก็บ snapshot มูลค่าพอร์ตรายวันผ่าน cron เพื่อทำกราฟมูลค่าย้อนหลัง
+2. ย้ายการแก้ ledger และการ import ไปเป็น Postgres RPC ที่ atomic
+3. เพิ่ม Playwright e2e และให้ CI รัน RLS check ด้วย
+4. เพิ่ม screenshot ใน README (`docs/screenshots/`)
+
+**Roadmap ระยะยาว:** เงินปันผล (หักภาษี ณ ที่จ่ายสหรัฐฯ 15%), stock split, หลายพอร์ต, XIRR/TWR และเทียบผลตอบแทนกับ S&P 500
+
+---
+
+## 15. ประวัติการพัฒนา
+
+| Step | งาน                                             | PR              |
+| ---- | ------------------------------------------------ | --------------- |
+| 1    | สร้าง GitHub repo และ issues                     | —               |
+| 2    | Scaffold Next.js                                 | #12             |
+| 3    | GitHub Actions CI                                | #13             |
+| 4    | Calculation engine + golden test                 | #14             |
+| 5    | Supabase schema, RLS, Auth                       | #15             |
+| 6    | Transactions CRUD                                | #16             |
+| 7    | CSV import                                       | #17             |
+| 8    | ราคาหุ้นและค่าเงิน                               | #18             |
+| 9    | Dashboard และ holdings                           | #19             |
+| 10   | Export (xlsx, csv, json backup)                  | #20             |
+| 11   | Deploy (cron, security headers, health)          | #21 (รวมเข้า `main`), #22 |
+| 12   | README, CHANGELOG, ออก v0.1.0                    | #23             |
+
+PR #13–#20 เคยตั้ง base เป็น branch ของ step ก่อนหน้า งานจึงไป merge อยู่ที่ branch นั้นแทน `main` ปัญหานี้แก้แล้วใน PR #21 ที่ merge ทั้งหมดเข้า `main` ตั้งแต่นั้นมา PR ทุกตัวตั้ง base เป็น `main`
