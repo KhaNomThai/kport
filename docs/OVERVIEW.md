@@ -48,7 +48,7 @@ KPort เป็นเว็บติดตามพอร์ตหุ้นแ�
 ```mermaid
 flowchart LR
     L["Sign up / Login<br/>(username + password)"] --> I["Import CSV<br/>จาก Google Sheet"]
-    L --> T["เพิ่มรายการเอง<br/>/transactions"]
+    L --> T["เพิ่มรายการเอง<br/>/portfolios/[id]/transactions"]
     I --> D["Dashboard"]
     T --> D
     D --> P["Update prices<br/>หรือใส่ราคาเอง"]
@@ -57,15 +57,16 @@ flowchart LR
 ```
 
 1. **สมัคร** ที่ `/signup` ด้วย username + password (ไม่ต้องใช้อีเมล) แล้ว **login** ที่ `/login` ด้วย username หรืออีเมลที่ผูกไว้ เบราว์เซอร์จะเสนอให้จำรหัสผ่านเพราะฟอร์มมี `autocomplete` ที่ถูกต้อง และ session อยู่ใน cookie จึงไม่ต้อง login ใหม่ทุกครั้ง ผูกอีเมลได้ทีหลังที่ `/account`
-   ถ้าเปิด `/dashboard`, `/transactions` หรือ `/import` ตอนยังไม่ login จะถูกพากลับไปที่ `/login`
-2. **ใส่ข้อมูลครั้งแรก** ที่ `/import` ทำได้สองแบบ:
+   หลัง login จะเข้าหน้า `/portfolios` (ภาพรวมทุกพอร์ต + ยอดรวม) สร้างพอร์ตเพิ่มได้ที่หน้านี้ และเปลี่ยนชื่อหรือลบพอร์ตได้จากปุ่ม **Settings** ในหน้าพอร์ต ทุกหน้าใต้ `/portfolios` และ `/account` ต้อง login
+   แต่ละพอร์ตมี ledger แยกกัน ต้นทุนเฉลี่ยและการเช็กขายเกินจำนวนจึงคิดแยกต่อพอร์ต
+2. **ใส่ข้อมูลครั้งแรก** ที่ `/portfolios/[id]/import` (ข้อมูลเข้าพอร์ตที่เปิดอยู่) ทำได้สองแบบ:
    - วาง/เลือกไฟล์ CSV จากแท็บ "Transactions" ของ Google Sheet แล้วดู preview ก่อนกดยืนยัน ในตารางจะมีป้ายบอกทุกแถวว่าเป็น `new`, `duplicate` หรือ `error`
    - นำเข้าแท็บ "Tickers" เพื่อใส่ sector และประเภท (Stock/ETF) ของแต่ละ symbol
    - import ไฟล์เดิมซ้ำได้ แถวที่มีอยู่แล้วจะถูกข้ามไปเอง
-3. **บันทึกการซื้อขายใหม่** ที่ `/transactions` กรอกวันที่, BUY/SELL, symbol, จำนวนหุ้น (ทศนิยมได้ถึง 7 ตำแหน่งขึ้นไป), ราคา USD, ค่าธรรมเนียม USD และอัตรา USD/THB ของวันนั้น
+3. **บันทึกการซื้อขายใหม่** ที่ `/portfolios/[id]/transactions` กรอกวันที่, BUY/SELL, symbol, จำนวนหุ้น (ทศนิยมได้ถึง 7 ตำแหน่งขึ้นไป), ราคา USD, ค่าธรรมเนียม USD และอัตรา USD/THB ของวันนั้น
    - ถ้าเป็น symbol ใหม่ ฟอร์มจะถามชื่อ ประเภท และ sector เพิ่ม
    - แก้ไขหรือลบรายการเก่าได้ แต่ถ้าการแก้ไขทำให้รายการ SELL ที่ตามมาขายเกินจำนวนที่ถืออยู่ ระบบจะปฏิเสธ
-4. **ดู Dashboard** ที่ `/dashboard` (หัวข้อ 3 อธิบายว่ามีส่วนไหนบ้าง)
+4. **ดู Dashboard** ของพอร์ตที่ `/portfolios/[id]` (หัวข้อ 3 อธิบายว่ามีส่วนไหนบ้าง)
 5. **อัปเดตราคา** ทำได้สามทาง:
    - กดปุ่ม **Update prices** จะดึงราคาเฉพาะหุ้นที่เราถืออยู่ ราคาที่ดึงมาไม่ถึง 15 นาทีจะไม่ดึงซ้ำ
    - ระบบอัปเดตเองทุกวันทำการตอน 05:00 เวลาไทย ซึ่งเป็นช่วงหลังตลาดสหรัฐฯ ปิด
@@ -81,14 +82,15 @@ flowchart LR
 
 | Path                  | ประเภท                     | ทำอะไร                                                                    | ต้อง login                                    |
 | --------------------- | -------------------------- | ------------------------------------------------------------------------- | --------------------------------------------- |
-| `/`                   | Page                       | หน้าแรกสั้นๆ มีปุ่มไป dashboard                                           | ไม่                                           |
+| `/`                   | Page                       | หน้าแรกสั้นๆ มีปุ่มไป `/portfolios`                                        | ไม่                                           |
 | `/login`              | Page + Server Action       | ฟอร์ม login (username หรืออีเมล + password); `/signup` คือฟอร์มสมัคร      | ไม่                                           |
 | `/auth/callback`      | Route Handler              | ยืนยันอีเมลที่ผูกจาก `/account` (แลก code แบบ PKCE)                       | ไม่                                           |
-| `/dashboard`          | Page + Server Actions      | ภาพรวมพอร์ต, อัปเดตราคา, ใส่ราคาเอง                                       | ใช่                                           |
-| `/transactions`       | Page + Server Actions      | ตาราง ledger, เพิ่ม/แก้/ลบ                                                | ใช่                                           |
-| `/import`             | Page + Server Actions      | อัปโหลดไฟล์ → preview → commit                                            | ใช่                                           |
+| `/portfolios`         | Page + Server Actions      | ภาพรวมทุกพอร์ต + ยอดรวม, สร้างพอร์ต                                       | ใช่                                           |
+| `/portfolios/[id]`    | Page + Server Actions      | Dashboard ของพอร์ต, อัปเดตราคา, ใส่ราคาเอง, เปลี่ยนชื่อ/ลบพอร์ต           | ใช่                                           |
+| `…/[id]/transactions` | Page + Server Actions      | ตาราง ledger, เพิ่ม/แก้/ลบ                                                | ใช่                                           |
+| `…/[id]/import`       | Page + Server Actions      | อัปโหลดไฟล์ → preview → commit                                            | ใช่                                           |
 | `/api/prices/refresh` | Route Handler (GET/POST)   | POST จากผู้ใช้: refresh symbol ของตัวเอง / GET จาก cron: refresh ทุก symbol | session หรือ `CRON_SECRET`                    |
-| `/api/export`         | Route Handler (GET)        | สร้างไฟล์ xlsx / csv / json ตาม query `?format=`                          | ใช่                                           |
+| `/api/export`         | Route Handler (GET)        | สร้างไฟล์ xlsx / csv / json ของพอร์ตเดียว `?type=…&portfolio=<id>`        | ใช่                                           |
 | `/api/health`         | Route Handler (GET)        | ตอบ `{status, commit, time}` ไว้เช็คว่าเว็บยังทำงานและ deploy commit ไหน  | ไม่                                           |
 
 **ส่วนประกอบของ Dashboard:**
@@ -174,7 +176,7 @@ schema อยู่ใน `supabase/migrations/` ส่วน type ฝั่ง 
 
 | Table           | Key                       | เก็บอะไร                                                                                                                      | ใครเข้าถึงได้                                     |
 | --------------- | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
-| `portfolios`    | `id`                      | พอร์ตของผู้ใช้ ตอนนี้มีคนละ 1 พอร์ต (MyPort)                                                                                  | เจ้าของ                                           |
+| `portfolios`    | `id`                      | พอร์ตของผู้ใช้ มีได้หลายพอร์ต (ตอนสมัครสร้าง MyPort ให้) ชื่อห้ามซ้ำในผู้ใช้คนเดียวกัน                                          | เจ้าของ                                           |
 | `securities`    | (`user_id`, `symbol`)     | ชื่อ, `asset_type` (Stock/ETF), sector, exchange ของแต่ละ symbol                                                              | เจ้าของ                                           |
 | `transactions`  | `id`                      | `trade_date`, `type` (BUY/SELL), `symbol`, `quantity` numeric(20,10), `price_usd`, `fee_usd`, `usd_thb`, `note`, `import_hash` | เจ้าของ                                           |
 | `manual_prices` | (`user_id`, `symbol`)     | ราคาและ prev close ที่ผู้ใช้ใส่เอง                                                                                            | เจ้าของ                                           |
@@ -243,7 +245,7 @@ Vercel เรียก `GET /api/prices/refresh` พร้อมส่ง header
 
 ## 9. Import และ Export
 
-### Import (`src/lib/import/`, `src/app/import/`)
+### Import (`src/lib/import/`, `src/app/portfolios/[id]/import/`)
 
 `parseImportCsv` ดู header เพื่อเดาว่าไฟล์เป็นรูปแบบไหน:
 
@@ -297,9 +299,10 @@ src/
     (auth)/signup/       หน้าสมัคร
     account/             ดู username และผูกอีเมล
     auth/callback/       ยืนยันอีเมลที่ผูก
-    dashboard/           page, sections, holdings-table, monthly-chart, prices-panel, actions
-    transactions/        page, transaction-form, format, actions
-    import/              page, import-view, actions
+    portfolios/          ภาพรวมทุกพอร์ต + action สร้าง/เปลี่ยนชื่อ/ลบพอร์ต
+      [id]/              layout (ตัวสลับพอร์ต, แท็บ, Export, Settings) + dashboard
+        transactions/    page, transaction-form, transactions-view, actions
+        import/          page, import-view, actions
     api/prices/refresh/  refresh cache ราคา (ผู้ใช้กดเอง / cron)
     api/export/          xlsx / csv / json
     api/health/          liveness check
@@ -386,10 +389,8 @@ next.config.ts           security headers
 
 | ที่                                | ข้อจำกัด                                                                         | ควรแก้เมื่อ                     |
 | ---------------------------------- | -------------------------------------------------------------------------------- | ------------------------------- |
-| `src/app/transactions/actions.ts`  | ตรวจ ledger แล้วเขียน แต่ไม่ได้ทำแบบ atomic ถ้าบันทึกพร้อมกันสองแท็บอาจขายเกินจำนวนที่ถือได้ | ย้ายไปทำใน Postgres function (RPC) |
-| `src/app/dashboard/sections.tsx`   | total gain % คิดจากต้นทุนที่ยังถืออยู่ ถ้าขายออกไปเยอะ % จะดูสูงเกินจริง         | เปลี่ยนเป็น money-weighted return |
-| `src/lib/data/transactions.ts`     | ผู้ใช้หนึ่งคนมีได้แค่ 1 พอร์ต                                                     | เมื่อทำหลายพอร์ต                |
-| `src/app/import/actions.ts`        | ตอน restore backup จะไม่สนใจข้อมูลพอร์ตในไฟล์                                    | เมื่อทำหลายพอร์ต                |
+| `src/app/portfolios/[id]/transactions/actions.ts` | ตรวจ ledger แล้วเขียน แต่ไม่ได้ทำแบบ atomic ถ้าบันทึกพร้อมกันสองแท็บอาจขายเกินจำนวนที่ถือได้ | ย้ายไปทำใน Postgres function (RPC) |
+| `src/app/portfolios/[id]/sections.tsx` | total gain % คิดจากต้นทุนที่ยังถืออยู่ ถ้าขายออกไปเยอะ % จะดูสูงเกินจริง         | เปลี่ยนเป็น money-weighted return |
 
 **ยังไม่ได้ทดสอบบน production:** login บนมือถือ, เพิ่ม/import/export, เปิดไฟล์ใน Excel จริง, จอกว้าง 360px, dark mode และ cron รอบแรก
 
