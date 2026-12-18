@@ -26,7 +26,7 @@ A detailed Thai overview (usage, architecture, data model, stack, ops, known lim
 - Recharts for charts
 - SheetJS (xlsx) for export
 - decimal.js for money/share maths in the calc engine
-- Prices: Finnhub quote API (server-side only). FX USD→THB: Frankfurter API. Manual price override as fallback.
+- Prices: Finnhub quote API (server-side only). Price history chart: Twelve Data time_series (server-side only). FX USD→THB: Frankfurter API. Manual price override as fallback.
 - Deploy: Vercel
 
 ## Folder structure
