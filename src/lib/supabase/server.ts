@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
+import { connection } from "next/server";
 import type { Database } from "@/types/database";
 import { supabaseEnv } from "./env";
 
@@ -9,6 +10,9 @@ import { supabaseEnv } from "./env";
  * Create one per request; never share it between requests.
  */
 export async function createClient() {
+  // The client reads the clock (token expiry). Waiting for a real request keeps
+  // that out of prerendering, which Cache Components would reject.
+  await connection();
   const cookieStore = await cookies();
   const { url, key } = supabaseEnv();
 
