@@ -4,6 +4,7 @@ export { monthlyInvested } from "./monthly";
 export {
   computePositions,
   heldSymbols,
+  ledgerOrder,
   validateTransactions,
 } from "./positions";
 export { combineSummaries, computeSummary } from "./summary";

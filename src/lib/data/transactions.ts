@@ -28,6 +28,7 @@ export function toTransaction(r: Tables<"transactions">): Transaction {
     priceUsd: Number(r.price_usd),
     feeUsd: Number(r.fee_usd),
     usdThb: Number(r.usd_thb),
+    seq: r.seq,
   };
 }
 
@@ -69,7 +70,7 @@ export async function listLedgers(
     if (filter.symbol) query = query.eq("symbol", filter.symbol);
     return query
       .order("trade_date", { ascending: false })
-      .order("created_at", { ascending: false })
+      .order("seq", { ascending: false })
       .order("id") // unique, so the pages never overlap or skip a row
       .range(from, to);
   });

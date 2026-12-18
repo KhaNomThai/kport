@@ -143,7 +143,7 @@ export function TransactionForm({
   const ledgerError = parsed.success
     ? checkLedgerChange(transactions, {
         kind: "upsert",
-        tx: { id: editing?.id ?? "new", ...parsed.data },
+        tx: { id: editing?.id ?? "new", seq: editing?.seq, ...parsed.data },
       })
     : null;
 

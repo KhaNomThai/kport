@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ledgerOrder } from "@/lib/calc";
 import type { TxRow } from "@/lib/import/parse";
 import type { ManualPrice } from "@/lib/prices/resolve";
 import { TransactionInput } from "@/lib/transactions/schema";
@@ -14,8 +15,17 @@ export interface Backup {
   manualPrices: Omit<ManualPrice, "updatedAt">[];
 }
 
+/**
+ * Transactions in replay order: a restore inserts them in array order, which
+ * becomes their order within each day.
+ */
 export function backupJson(data: Omit<Backup, "app" | "version">): string {
-  const backup: Backup = { app: "KPort", version: 1, ...data };
+  const backup: Backup = {
+    app: "KPort",
+    version: 1,
+    ...data,
+    transactions: [...data.transactions].sort(ledgerOrder),
+  };
   return JSON.stringify(backup, null, 2);
 }
 

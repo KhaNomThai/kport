@@ -5,6 +5,9 @@ import type { TxRow } from "./parse";
 
 export type RowStatus = "new" | "duplicate" | "error";
 
+/** Above any seq the database has handed out, so preview rows replay last. */
+const AFTER_LEDGER = 2 ** 50;
+
 export interface PreviewRow {
   line: number;
   status: RowStatus;
@@ -54,12 +57,17 @@ export function buildPreview(
   });
 
   // Replay existing + new rows; drop failing new rows until the rest is clean.
-  // Each pass removes at least one row, so this ends.
+  // Each pass removes at least one row, so this ends. New rows go after the
+  // ledger in file order, the seq the database will give them.
   for (;;) {
     const fresh = preview.filter((p) => p.status === "new");
     const candidate: Transaction[] = [
       ...ledger,
-      ...fresh.map((p) => ({ id: `line-${p.line}`, ...p.tx! })),
+      ...fresh.map((p) => ({
+        id: `line-${p.line}`,
+        seq: AFTER_LEDGER + p.line,
+        ...p.tx!,
+      })),
     ];
     const errors = validateTransactions(candidate).filter((e) =>
       e.transactionId.startsWith("line-"),

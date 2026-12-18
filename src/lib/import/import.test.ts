@@ -126,6 +126,19 @@ describe("buildPreview", () => {
     ]);
   });
 
+  it("replays a day's rows in file order, the order they are saved in", () => {
+    // Same day, SELL listed before the BUY that funds it: that's an oversell.
+    const p = parseImportCsv(
+      KPORT.split("\n")[0] +
+        "\n2025-03-01,SELL,QQQ,,,1,410,,34\n2025-03-01,BUY,QQQ,,,1,400,,34\n",
+    );
+    if (p.format !== "kport") throw new Error("format");
+    expect(buildPreview(p.rows, []).map((r) => r.status)).toEqual([
+      "error",
+      "new",
+    ]);
+  });
+
   it("marks an oversell as error and keeps the rest", () => {
     const p = parseImportCsv(
       KPORT +

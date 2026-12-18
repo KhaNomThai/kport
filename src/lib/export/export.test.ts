@@ -96,6 +96,44 @@ describe("transactionsCsv", () => {
   });
 });
 
+describe("export order", () => {
+  it("lists a day's trades in entry order, so re-import keeps the sequence", () => {
+    const day = (id: string, type: "BUY" | "SELL", seq: number) => ({
+      id,
+      date: "2025-05-05",
+      type,
+      symbol: "VOO",
+      quantity: 1,
+      priceUsd: 500,
+      feeUsd: 0,
+      usdThb: 34,
+      seq,
+    });
+    // Newest first, as listTransactions returns it.
+    const ledger = [
+      day("c", "BUY", 3),
+      day("b", "SELL", 2),
+      day("a", "BUY", 1),
+    ];
+    const csv = transactionsCsv(ledger, []);
+    const types = csv
+      .split("\n")
+      .slice(1)
+      .map((line) => line.split(",")[1]);
+    expect(types).toEqual(["BUY", "SELL", "BUY"]);
+    const backup = JSON.parse(
+      backupJson({
+        exportedAt: "",
+        portfolios: [],
+        securities: [],
+        transactions: ledger,
+        manualPrices: [],
+      }),
+    ) as { transactions: { id: string }[] };
+    expect(backup.transactions.map((t) => t.id)).toEqual(["a", "b", "c"]);
+  });
+});
+
 describe("backupJson", () => {
   it("round-trips transactions, securities and manual prices", () => {
     const json = backupJson({

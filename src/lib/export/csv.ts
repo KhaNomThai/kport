@@ -1,4 +1,5 @@
 import Papa from "papaparse";
+import { ledgerOrder } from "@/lib/calc";
 import type { Holding, Security, Transaction } from "@/types/portfolio";
 
 /** Byte-order mark: tells Excel the file is UTF-8, so Thai text isn't garbled. */
@@ -17,14 +18,18 @@ export const TRANSACTION_COLUMNS = [
   "usd_thb",
 ] as const;
 
-/** Oldest first, like a ledger. Numbers stay full precision (String(n) round-trips). */
+/**
+ * Replay order (oldest first, entry order within a day), so re-importing the
+ * file keeps a same-day sell-then-buy in sequence. Numbers stay full
+ * precision (String(n) round-trips).
+ */
 export function transactionsCsv(
   ledger: readonly Transaction[],
   securities: readonly Security[],
 ): string {
   const sec = new Map(securities.map((s) => [s.symbol, s]));
   const rows = [...ledger]
-    .sort((a, b) => a.date.localeCompare(b.date))
+    .sort(ledgerOrder)
     .map((t) => [
       t.date,
       t.type,

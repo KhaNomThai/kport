@@ -56,11 +56,12 @@ export async function saveTransaction(
     // shortcut: read-check-write isn't atomic, so two tabs saving at once could
     // slip an oversell past; move the check into a Postgres function if that matters.
     const ledger = await listTransactions(db, portfolioId.data);
-    if (id && !ledger.some((t) => t.id === id))
-      return fail("Transaction not found.");
+    const existing = id ? ledger.find((t) => t.id === id) : undefined;
+    if (id && !existing) return fail("Transaction not found.");
     const change: LedgerChange = {
       kind: "upsert",
-      tx: { id: id ?? "new", ...input },
+      // An edit keeps its place in the day (seq); a new row goes last.
+      tx: { id: id ?? "new", seq: existing?.seq, ...input },
     };
     const problem = checkLedgerChange(ledger, change);
     if (problem) return fail(problem);

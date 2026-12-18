@@ -156,6 +156,7 @@ export type Database = {
           portfolio_id: string;
           price_usd: number;
           quantity: number;
+          seq: number;
           symbol: string;
           trade_date: string;
           type: string;
@@ -173,6 +174,7 @@ export type Database = {
           portfolio_id: string;
           price_usd: number;
           quantity: number;
+          seq?: number;
           symbol: string;
           trade_date: string;
           type: string;
@@ -189,6 +191,7 @@ export type Database = {
           portfolio_id?: string;
           price_usd?: number;
           quantity?: number;
+          seq?: number;
           symbol?: string;
           trade_date?: string;
           type?: string;
