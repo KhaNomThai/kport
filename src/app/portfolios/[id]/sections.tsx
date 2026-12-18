@@ -25,10 +25,7 @@ const PALETTE = [
 ];
 
 export function Hero({ s }: { s: PortfolioSummary }) {
-  // Total gain = still-held gain + gain already locked in by selling.
-  const totalThb = s.unrealizedThb + s.realizedThb;
-  // shortcut: % is over the cost still held, so it overstates once big sells happen; switch to a money-weighted return if that matters.
-  const totalPct = s.costThb ? totalThb / s.costThb : 0;
+  const totalThb = s.totalGainThb;
   return (
     <section className="flex flex-col gap-1">
       <p className="text-muted text-sm">Market value</p>
@@ -37,8 +34,13 @@ export function Hero({ s }: { s: PortfolioSummary }) {
       </p>
       <p className="text-muted tabular-nums">${fmt(s.valueUsd, 2)}</p>
       <p className={`text-lg font-medium tabular-nums ${tone(totalThb)}`}>
-        {thbSigned(totalThb)} ({fmtPct(totalPct)}){" "}
-        <span className="text-muted text-sm font-normal">total gain</span>
+        {thbSigned(totalThb)} ({fmtPct(s.totalGainPct)}){" "}
+        <span
+          className="text-muted text-sm font-normal"
+          title={`Held and sold, over ฿${fmt(s.investedThb, 0)} invested in all`}
+        >
+          total gain
+        </span>
       </p>
     </section>
   );

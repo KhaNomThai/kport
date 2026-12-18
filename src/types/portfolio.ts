@@ -54,6 +54,8 @@ export interface Position {
   /** Lifetime realized P&L from SELLs. */
   realizedUsd: number;
   realizedThb: number;
+  /** Every BUY ever (fees included) at its trade-date FX; selling doesn't reduce it. */
+  investedThb: number;
   buyCount: number;
   sellCount: number;
 }
@@ -131,6 +133,12 @@ export interface PortfolioSummary {
   returnUsdPct: number;
   realizedUsd: number;
   realizedThb: number;
+  /** All money put in: the sum of every BUY in THB, sold or still held. */
+  investedThb: number;
+  /** unrealizedThb + realizedThb: everything gained, held or sold. */
+  totalGainThb: number;
+  /** totalGainThb / investedThb. Over all money put in, so big sells don't inflate it. */
+  totalGainPct: number;
   /** costThb / costUsd: the average USD/THB rate paid for the open holdings. */
   avgBuyFx: number;
   /** Sorted by value, largest first. */

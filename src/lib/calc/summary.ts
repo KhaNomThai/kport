@@ -40,6 +40,9 @@ export function computeSummary(
   const valueThb = valueUsd.mul(fx);
   const unrealizedThb = valueThb.sub(costThb);
   const todayThb = sum(holdings, (h) => h.todayThb);
+  const realizedThb = sum(positions, (p) => p.realizedThb);
+  const investedThb = sum(positions, (p) => p.investedThb);
+  const totalGainThb = unrealizedThb.add(realizedThb);
 
   return {
     holdingsCount: holdings.length,
@@ -56,7 +59,10 @@ export function computeSummary(
     returnThbPct: safeDiv(unrealizedThb, costThb).toNumber(),
     returnUsdPct: safeDiv(valueUsd.sub(costUsd), costUsd).toNumber(),
     realizedUsd: sum(positions, (p) => p.realizedUsd).toNumber(),
-    realizedThb: sum(positions, (p) => p.realizedThb).toNumber(),
+    realizedThb: realizedThb.toNumber(),
+    investedThb: investedThb.toNumber(),
+    totalGainThb: totalGainThb.toNumber(),
+    totalGainPct: safeDiv(totalGainThb, investedThb).toNumber(),
     avgBuyFx: safeDiv(costThb, costUsd).toNumber(),
     allocationBySector: allocate(holdings, (h) => h.sector),
     allocationByAssetType: allocate(holdings, (h) => h.assetType),
