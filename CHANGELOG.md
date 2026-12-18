@@ -5,11 +5,27 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- **Rate limits:** at most 5 sign-ups an hour and 10 password checks (sign-in, email linking) per 5 minutes from one IP.
+- **Error page** with "Try again" for anything unexpected, instead of the bare default page.
+
 ### Changed
 
 - **Account:** linking or changing an email asks for the current password, so someone with only a signed-in session can't attach their own email.
+- **Same-day trades** replay in the order they were entered (new `seq` column), not BUYs first: selling and buying back on one day now gives the right realized gain and average cost. Existing ledgers keep their numbers.
+- **Amounts** are rounded to the decimals the database stores (price 6, quantity 10) before they are checked, and absurdly large ones are refused with a clear message.
+- **Light-mode gain/loss colours** are darker so they meet WCAG AA contrast; the BUY/SELL toggle shows keyboard focus.
 
 ### Fixed
+
+- **Long ledgers:** portfolios with more than 1,000 transactions lost their oldest trades (PostgREST's row cap), and the daily price refresh failed once all users' trades passed 1,000 rows.
+- **A broken ledger** (e.g. from saving in two tabs at once) no longer takes every page down: the dashboard and Transactions page say which row to fix, the fix is allowed, and backups still export.
+- **Daily price refresh** no longer redoes the same 50 symbols every day; it refreshes the oldest quotes first.
+- **CSV export** guards cells starting with `= + - @` so Excel shows them as text instead of running a formula; imported Tickers and backups are validated like the form.
+- **Quote page** no longer crashes on a malformed company website from Finnhub.
+- Database error details are no longer shown in the browser.
+- The overview loads all portfolios with one query per table, and the quote page reads only that symbol's trades.
 
 - **Quote page:** the "Your position" gain shows ฿, and on phones the table fits without sideways scrolling (shares and average cost show from tablet width up).
 

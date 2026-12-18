@@ -20,7 +20,7 @@ Brokers and Google Finance show a US portfolio in dollars. When you invest from 
 - **Live prices:** Finnhub quotes and Frankfurter USD/THB, called server-side only. They are cached for 15 minutes, refreshed by a daily cron, and can be overridden manually per symbol.
 - **Import** from the Google Sheet CSV (or a KPort export) with a preview. Duplicate detection by content hash makes re-imports idempotent.
 - **Export** to Excel (Summary / Holdings / Transactions), UTF-8 CSV that opens correctly in Excel, and a JSON backup that can be imported back.
-- **Secure by default:** Supabase Auth (username + password, optional linked email) and Postgres Row Level Security on every table. Secrets stay on the server, and every response carries security headers.
+- **Secure by default:** Supabase Auth (username + password, optional linked email, rate-limited per IP) and Postgres Row Level Security on every table. Secrets stay on the server, and every response carries security headers.
 - Responsive down to 360 px, dark mode, keyboard accessible.
 
 <!-- Screenshots live in docs/screenshots/ (PNG, light mode, 1280 px wide; mobile at 390 px). -->
@@ -137,14 +137,14 @@ npx supabase db push
 
 **Environment variables** (`.env.local`; see `.env.example` for notes):
 
-| Variable                               | Where            | Purpose                                                       |
-| -------------------------------------- | ---------------- | ------------------------------------------------------------- |
-| `NEXT_PUBLIC_SUPABASE_URL`             | browser + server | Supabase API URL                                              |
-| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | browser + server | Public key (RLS protects the data)                            |
-| `SUPABASE_SECRET_KEY`                  | **server only**  | Writes the shared price cache; bypasses RLS                   |
-| `FINNHUB_API_KEY`                      | **server only**  | Stock quotes ([free key](https://finnhub.io))                 |
-| `TWELVE_DATA_API_KEY`                  | **server only**  | Price chart history ([free key](https://twelvedata.com))      |
-| `CRON_SECRET`                          | **server only**  | Lets the cron call the refresh route (`openssl rand -hex 32`) |
+| Variable                               | Where            | Purpose                                                          |
+| -------------------------------------- | ---------------- | ---------------------------------------------------------------- |
+| `NEXT_PUBLIC_SUPABASE_URL`             | browser + server | Supabase API URL                                                 |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | browser + server | Public key (RLS protects the data)                               |
+| `SUPABASE_SECRET_KEY`                  | **server only**  | Price cache, sign-up, username lookup, rate limits; bypasses RLS |
+| `FINNHUB_API_KEY`                      | **server only**  | Stock quotes ([free key](https://finnhub.io))                    |
+| `TWELVE_DATA_API_KEY`                  | **server only**  | Price chart history ([free key](https://twelvedata.com))         |
+| `CRON_SECRET`                          | **server only**  | Lets the cron call the refresh route (`openssl rand -hex 32`)    |
 
 Then run `npm run dev` and open http://localhost:3000. Create an account at `/signup`. Emails (only sent when you link an address in Account) land in the local mail viewer at http://localhost:54324.
 
