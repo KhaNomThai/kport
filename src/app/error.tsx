@@ -7,8 +7,9 @@ import { useEffect } from "react";
  * Last-resort fallback for any page below the root layout, so an unexpected
  * error shows a way out instead of the bare default page. In production the
  * message of a server error is replaced by a digest that matches the logs.
+ * (Not named Error: that would shadow the global used in `instanceof Error`.)
  */
-export default function Error({
+export default function ErrorPage({
   error,
   retry,
 }: {
