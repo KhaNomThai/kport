@@ -2,7 +2,7 @@
  * Golden test: replays my real Google Sheet ledger and compares with the sheet's numbers.
  *
  * The fixture holds real trades, so it is gitignored and this suite SKIPS when the
- * file is absent (e.g. in CI). Recreate it locally from docs/KPort-Claude-Code-Prompts.md.
+ * file is absent (e.g. in CI). It is not in git: keep a private backup of it.
  *
  * Expected values below are computed from UNROUNDED amounts (quantity × price).
  * The sheet itself rounds each "Amount (USD)" to 2 dp before multiplying by FX,
