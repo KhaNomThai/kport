@@ -34,3 +34,6 @@ supabase/.temp
 
 # contains my real trade data — never commit
 docs/KPort-Claude-Code-Prompts.md
+
+# golden fixture = my real trades; kept local (golden test skips when absent)
+tests/fixtures/sheet-transactions.csv
