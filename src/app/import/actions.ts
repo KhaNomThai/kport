@@ -9,6 +9,7 @@ import {
   listTransactions,
   upsertSecurities,
 } from "@/lib/data/transactions";
+import { setManualPrice } from "@/lib/data/prices";
 import { type CsvFormat, parseImportCsv } from "@/lib/import/parse";
 import { type PreviewRow, buildPreview } from "@/lib/import/preview";
 import { createClient } from "@/lib/supabase/server";
@@ -110,13 +111,21 @@ export async function commitImport(text: string): Promise<ImportResult> {
     }
     await upsertSecurities(db, [...bySymbol.values()], { keepExisting: true });
 
+    // A backup restores its own security details and price overrides as saved.
+    // shortcut: backup portfolios are ignored (one portfolio per user); restore them once multi-portfolio exists.
+    if (parsed.format === "backup") {
+      await upsertSecurities(db, parsed.securities);
+      for (const m of parsed.manualPrices) await setManualPrice(db, m);
+    }
+
     revalidatePath("/transactions");
     revalidatePath("/dashboard");
     return {
       ok: true,
       inserted: ids.length,
       skipped: preview.length - ids.length,
-      securities: bySymbol.size,
+      securities:
+        parsed.format === "backup" ? parsed.securities.length : bySymbol.size,
     };
   } catch (e) {
     return { ok: false, error: message(e) };

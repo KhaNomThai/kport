@@ -1,4 +1,5 @@
 import Papa from "papaparse";
+import { type ParsedBackup, parseBackup } from "@/lib/export/json";
 import { TransactionInput } from "@/lib/transactions/schema";
 import type { AssetType, Security } from "@/types/portfolio";
 
@@ -7,9 +8,10 @@ import type { AssetType, Security } from "@/types/portfolio";
  *  - "sheet":   Google Sheet "Transactions" tab (Date, Type, Symbol, ..., Price (USD), USD/THB on trade date)
  *  - "kport":   KPort's own export (date, type, symbol, ..., price_usd, fee_usd, usd_thb)
  *  - "tickers": Google Sheet "Tickers" tab (Symbol, Asset type, Sector, What it is)
+ * plus "backup": KPort's JSON backup, detected by a leading "{".
  */
 
-export type CsvFormat = "sheet" | "kport" | "tickers";
+export type CsvFormat = "sheet" | "kport" | "tickers" | "backup";
 
 export interface TxRow {
   /** 1-based line in the file (header = line 1), for error messages. */
@@ -21,7 +23,7 @@ export interface TxRow {
 export type ParsedCsv =
   | { format: "sheet" | "kport"; rows: TxRow[] }
   | { format: "tickers"; securities: Security[] }
-  | { format: null; error: string };
+  | ParsedBackup;
 
 // Header aliases per field, lower-cased. First match wins.
 const COLUMNS = {
@@ -44,6 +46,7 @@ type Field = keyof typeof COLUMNS;
 const cleanNumber = (s: string) => s.replace(/[$฿,\s]/g, "");
 
 export function parseImportCsv(text: string): ParsedCsv {
+  if (text.trimStart().startsWith("{")) return parseBackup(text);
   const { data } = Papa.parse<string[]>(text.replace(/^\uFEFF/, ""), {
     skipEmptyLines: "greedy", // also drops rows that are only commas/spaces
   });

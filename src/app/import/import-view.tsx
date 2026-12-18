@@ -15,6 +15,7 @@ const FORMAT_LABEL = {
   sheet: "Google Sheet · Transactions",
   kport: "KPort export",
   tickers: "Google Sheet · Tickers",
+  backup: "KPort backup (JSON)",
 };
 
 const STATUS_STYLE: Record<RowStatus, string> = {
@@ -59,8 +60,8 @@ export function ImportView() {
     <section className="flex flex-col gap-4">
       <input
         type="file"
-        accept=".csv,text/csv"
-        aria-label="CSV file"
+        accept=".csv,text/csv,.json,application/json"
+        aria-label="CSV or JSON backup file"
         disabled={pending}
         onChange={(e) => onFile(e.target.files?.[0])}
         className="file:border-border file:bg-card text-sm file:mr-3 file:rounded-md file:border file:px-3 file:py-1.5"

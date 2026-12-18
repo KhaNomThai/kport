@@ -19,8 +19,8 @@ export default function ImportPage() {
       </header>
       <p className="text-muted text-sm">
         Upload a CSV: the Google Sheet &ldquo;Transactions&rdquo; or
-        &ldquo;Tickers&rdquo; tab, or a KPort export. Dates must be YYYY-MM-DD.
-        Nothing is saved until you confirm.
+        &ldquo;Tickers&rdquo; tab, or a KPort export; or a KPort .json backup.
+        Dates must be YYYY-MM-DD. Nothing is saved until you confirm.
       </p>
       <ImportView />
     </main>
