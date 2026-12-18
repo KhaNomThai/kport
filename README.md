@@ -161,8 +161,8 @@ Then run `npm run dev` and open http://localhost:3000. Create an account at `/si
 
 - **Unit tests (Vitest):** the calc engine (average cost, sells, fees, validation, the price/FX split always summing to the unrealized total), CSV import and duplicate detection, price providers with mocked `fetch`, cache ageing, and the export builders. This includes **round-trip tests**: export → import returns the same transactions.
 - **Golden test** (`tests/golden.test.ts`): replays my real 33-trade ledger and checks it against the Google Sheet it replaces (cost ฿59,006.16, value ฿64,437.32, gain +฿5,431.16 at fixed prices). The fixture holds real trades, so it is gitignored and the suite **skips in CI**.
-- **RLS check** (`supabase/tests/rls_check.sql`): creates two users and proves neither can read or write the other's rows. It runs in a transaction that rolls back.
-- **CI** runs lint, type-check, tests and a build (with empty env vars) on every push and PR.
+- **SQL checks** (`supabase/tests/`): `rls_check.sql` creates two users and proves neither can read or write the other's rows; `ledger_check.sql` proves ledger writes are atomic and refuse a stale version. Both run in a transaction that rolls back.
+- **CI** runs lint, type-check, tests and a build (with empty env vars) on every push and PR, and applies every migration to a Supabase Postgres in Docker to run the SQL checks.
 
 ## Deployment
 
