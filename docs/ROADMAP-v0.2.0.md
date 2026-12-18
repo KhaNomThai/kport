@@ -25,7 +25,7 @@
 | Step | งาน                         | Branch                         | ต้องใช้ของใหม่                          | สถานะ         |
 | ---- | --------------------------- | ------------------------------ | --------------------------------------- | ------------- |
 | 13   | Username/password auth      | `feat/username-password-auth`  | —                                       | ✅ เสร็จ (#25) |
-| 14   | หลายพอร์ต                   | `feat/multi-portfolio`         | migration                               | 🔄 PR รอ merge |
+| 14   | หลายพอร์ต                   | `feat/multi-portfolio`         | migration                               | ✅ เสร็จ (#26) |
 | 15   | ค้นหาหุ้น + หน้าหุ้น         | `feat/market-quote-page`       | migration (cache)                       | ⬜             |
 | 16   | กราฟราคาย้อนหลัง            | `feat/price-chart`             | API key ผู้ให้บริการใหม่ (ต้องตัดสินใจ) | ⬜             |
 | 17   | ปล่อย v0.2.0                | `chore/release-v0.2.0`         | —                                       | ⬜             |
@@ -46,7 +46,7 @@
 
 ---
 
-## Step 14 — หลายพอร์ต
+## Step 14 — หลายพอร์ต ✅
 
 ฐานข้อมูลรองรับอยู่แล้ว (`portfolios` + `transactions.portfolio_id`) แต่แอปยังอ่าน transaction ทั้งหมดรวมกันและเขียนลงพอร์ตแรกเสมอ (`defaultPortfolioId` ใน `src/lib/data/transactions.ts` มี `shortcut:` จดไว้)
 
