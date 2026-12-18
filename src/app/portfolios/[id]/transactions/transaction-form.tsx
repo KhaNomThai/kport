@@ -170,7 +170,8 @@ export function TransactionForm({
           {(["BUY", "SELL"] as const).map((v) => (
             <label
               key={v}
-              className={`cursor-pointer rounded-md border py-2 text-center font-semibold ${
+              // The radio itself is hidden, so its keyboard focus shows on the label.
+              className={`has-[:focus-visible]:outline-accent cursor-pointer rounded-md border py-2 text-center font-semibold has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 ${
                 type === v
                   ? v === "BUY"
                     ? "border-gain bg-gain/15 text-gain"

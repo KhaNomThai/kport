@@ -12,8 +12,9 @@
   --card: #f9fafb;
   --border: #e5e7eb;
   --accent: #2563eb;
-  --gain: #16a34a;
-  --loss: #dc2626;
+  /* Dark enough for WCAG AA (4.5:1) on white and on the 15% tinted badges. */
+  --gain: #137333;
+  --loss: #b91c1c;
 }
 
 @media (prefers-color-scheme: dark) {
