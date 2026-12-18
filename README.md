@@ -15,17 +15,23 @@ Brokers and Google Finance show a US portfolio in dollars. When you invest from 
 - **Transaction ledger as the single source of truth.** Holdings, cost basis and P&L are always computed, never stored. Fractional shares up to 7 decimals.
 - **Average-cost engine in USD and THB** with `decimal.js`. Realized and unrealized gains, a price vs FX gain split, today's move, weights and money invested per month.
 - **Dashboard:** market value hero, KPI cards, allocation strip, allocation by sector and asset type, best and worst performers, biggest moves today, a sortable holdings table and a monthly-invested chart.
+- **Multiple portfolios** with an overview of combined totals. Average cost and oversell checks run per portfolio.
+- **Stock search and quote pages:** a header search box for US stocks and ETFs, and `/quote/[symbol]` with price, key stats, company info, recent news, your position in each portfolio and a **price chart** (1D to 5Y).
 - **Live prices:** Finnhub quotes and Frankfurter USD/THB, called server-side only. They are cached for 15 minutes, refreshed by a daily cron, and can be overridden manually per symbol.
 - **Import** from the Google Sheet CSV (or a KPort export) with a preview. Duplicate detection by content hash makes re-imports idempotent.
 - **Export** to Excel (Summary / Holdings / Transactions), UTF-8 CSV that opens correctly in Excel, and a JSON backup that can be imported back.
 - **Secure by default:** Supabase Auth (username + password, optional linked email) and Postgres Row Level Security on every table. Secrets stay on the server, and every response carries security headers.
 - Responsive down to 360 px, dark mode, keyboard accessible.
 
-<!-- Screenshots live in docs/screenshots/ (PNG, light mode, ~1280 px wide; mobile at 390 px). -->
+<!-- Screenshots live in docs/screenshots/ (PNG, light mode, 1280 px wide; mobile at 390 px). -->
 
-| Holdings                                   | Import preview                         | Mobile                                 |
-| ------------------------------------------ | -------------------------------------- | -------------------------------------- |
-| ![Holdings](docs/screenshots/holdings.png) | ![Import](docs/screenshots/import.png) | ![Mobile](docs/screenshots/mobile.png) |
+| Quote page and price chart             | Holdings                                   |
+| -------------------------------------- | ------------------------------------------ |
+| ![Quote](docs/screenshots/quote.png)   | ![Holdings](docs/screenshots/holdings.png) |
+| **Import preview**                     | **Mobile**                                 |
+| ![Import](docs/screenshots/import.png) | ![Mobile](docs/screenshots/mobile.png)     |
+
+Screenshots show a made-up demo portfolio.
 
 ## Architecture
 
@@ -39,11 +45,14 @@ flowchart LR
     R -->|"secret key: price cache"| DB
     R -->|quotes| F[Finnhub]
     R -->|"USD/THB"| X[Frankfurter]
+    N -->|"search, quote page (use cache)"| F
+    N -->|"price history (use cache)"| T[Twelve Data]
 ```
 
 - **Server Components** read the ledger with the user's session, so Row Level Security scopes every query to that user. The pure calc engine turns it into holdings.
 - **Mutations** (add, edit, delete, import, manual price) are **Server Actions** that re-validate input with Zod and re-check the whole ledger. For example, you cannot sell more shares than you held on that date.
 - **Prices** are a shared cache (`quotes`, `fx_rates`) that only the server writes, using the Supabase secret key. API keys never reach the browser.
+- **Market data for search and quote pages** (search results, profiles, news, price history) is not user data, so it is cached with Next.js `"use cache"` and shared by all users instead of stored in tables. That keeps usage within the free API quotas (Finnhub ~60 calls/min, Twelve Data 8/min).
 - **Exports** are built in a Route Handler (`/api/export`), so the SheetJS library is never shipped to the client.
 
 ## How the numbers work
@@ -86,17 +95,17 @@ Money and share maths uses `decimal.js` throughout. Numbers are rounded only for
 | UI      | Tailwind CSS 4, Recharts, IBM Plex Sans                                                                     |
 | Data    | Supabase (Postgres, Auth, RLS), schema managed with Supabase CLI migrations                                 |
 | Logic   | `decimal.js`, Zod, PapaParse, SheetJS                                                                       |
-| Prices  | Finnhub (quotes), Frankfurter (FX)                                                                          |
+| Prices  | Finnhub (quotes, search, profiles, news), Twelve Data (price history), Frankfurter (FX)                     |
 | Quality | Vitest, ESLint, Prettier, GitHub Actions CI                                                                 |
 | Hosting | Vercel (with Cron), Cloudflare DNS                                                                          |
 
 ```
 src/
-  app/            routes: login, signup, account, portfolios/[id]/{transactions,import}, api/{prices,export,health}
-  components/     shared UI (export menu, sign-out)
+  app/            routes: login, signup, account, portfolios/[id]/{transactions,import}, quote/[symbol], api/{prices,export,chart,search,security,health}
+  components/     shared UI (symbol search, export menu, sign-out)
   lib/calc/       calculation engine: pure functions, no I/O, fully tested
   lib/data/       Supabase queries (the only place that talks to the DB)
-  lib/prices/     Finnhub, Frankfurter, cache and refresh job
+  lib/prices/     Finnhub, Twelve Data, Frankfurter, caches and refresh job
   lib/import/     CSV parsing and duplicate detection
   lib/export/     xlsx / csv / json builders
 supabase/
@@ -134,6 +143,7 @@ npx supabase db push
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | browser + server | Public key (RLS protects the data)                            |
 | `SUPABASE_SECRET_KEY`                  | **server only**  | Writes the shared price cache; bypasses RLS                   |
 | `FINNHUB_API_KEY`                      | **server only**  | Stock quotes ([free key](https://finnhub.io))                 |
+| `TWELVE_DATA_API_KEY`                  | **server only**  | Price chart history ([free key](https://twelvedata.com))      |
 | `CRON_SECRET`                          | **server only**  | Lets the cron call the refresh route (`openssl rand -hex 32`) |
 
 Then run `npm run dev` and open http://localhost:3000. Create an account at `/signup`. Emails (only sent when you link an address in Account) land in the local mail viewer at http://localhost:54324.
@@ -161,7 +171,6 @@ On Vercel with the environment variables above (Production + Preview), `vercel.j
 
 - Dividends, with the 15% US withholding tax
 - Stock splits
-- Multiple portfolios
 - Historical portfolio value chart
 - Money-weighted (XIRR) and time-weighted (TWR) returns
 - Benchmark against the S&P 500
