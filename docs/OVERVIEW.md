@@ -57,16 +57,18 @@ flowchart LR
 ```
 
 1. **สมัคร** ที่ `/signup` ด้วย username + password (ไม่ต้องใช้อีเมล) แล้ว **login** ที่ `/login` ด้วย username หรืออีเมลที่ผูกไว้ เบราว์เซอร์จะเสนอให้จำรหัสผ่านเพราะฟอร์มมี `autocomplete` ที่ถูกต้อง และ session อยู่ใน cookie จึงไม่ต้อง login ใหม่ทุกครั้ง ผูกอีเมลได้ทีหลังที่ `/account`
-   หลัง login จะเข้าหน้า `/portfolios` (ภาพรวมทุกพอร์ต + ยอดรวม) สร้างพอร์ตเพิ่มได้ที่หน้านี้ และเปลี่ยนชื่อหรือลบพอร์ตได้จากปุ่ม **Settings** ในหน้าพอร์ต ทุกหน้าใต้ `/portfolios` และ `/account` ต้อง login
+   หลัง login จะเข้าหน้า `/portfolios` (ภาพรวมทุกพอร์ต + ยอดรวม) สร้างพอร์ตเพิ่มได้ที่หน้านี้ และเปลี่ยนชื่อหรือลบพอร์ตได้จากปุ่ม **Settings** ในหน้าพอร์ต ทุกหน้าใต้ `/portfolios`, `/quote` และ `/account` ต้อง login
    แต่ละพอร์ตมี ledger แยกกัน ต้นทุนเฉลี่ยและการเช็กขายเกินจำนวนจึงคิดแยกต่อพอร์ต
 2. **ใส่ข้อมูลครั้งแรก** ที่ `/portfolios/[id]/import` (ข้อมูลเข้าพอร์ตที่เปิดอยู่) ทำได้สองแบบ:
    - วาง/เลือกไฟล์ CSV จากแท็บ "Transactions" ของ Google Sheet แล้วดู preview ก่อนกดยืนยัน ในตารางจะมีป้ายบอกทุกแถวว่าเป็น `new`, `duplicate` หรือ `error`
    - นำเข้าแท็บ "Tickers" เพื่อใส่ sector และประเภท (Stock/ETF) ของแต่ละ symbol
    - import ไฟล์เดิมซ้ำได้ แถวที่มีอยู่แล้วจะถูกข้ามไปเอง
 3. **บันทึกการซื้อขายใหม่** ที่ `/portfolios/[id]/transactions` กรอกวันที่, BUY/SELL, symbol, จำนวนหุ้น (ทศนิยมได้ถึง 7 ตำแหน่งขึ้นไป), ราคา USD, ค่าธรรมเนียม USD และอัตรา USD/THB ของวันนั้น
-   - ถ้าเป็น symbol ใหม่ ฟอร์มจะถามชื่อ ประเภท และ sector เพิ่ม
+   - ช่อง Symbol เป็นช่องค้นหาหุ้น/ETF ตลาด US พอเลือกแล้วระบบจะเติมชื่อ ประเภท sector และ exchange ให้ และเติมราคาล่าสุดให้ด้วยถ้าวันที่ของรายการเป็นวันนี้
+   - ถ้าเป็น symbol ใหม่ ฟอร์มจะแสดงช่องชื่อ ประเภท และ sector ให้แก้ได้
    - แก้ไขหรือลบรายการเก่าได้ แต่ถ้าการแก้ไขทำให้รายการ SELL ที่ตามมาขายเกินจำนวนที่ถืออยู่ ระบบจะปฏิเสธ
 4. **ดู Dashboard** ของพอร์ตที่ `/portfolios/[id]` (หัวข้อ 3 อธิบายว่ามีส่วนไหนบ้าง)
+   - **ค้นหาหุ้น** จากช่องค้นหาบนแถบด้านบน เปิดหน้า `/quote/[symbol]` ได้ ในหน้านี้มีราคา, Key stats, About, ข่าว 7 วันล่าสุด และ "Your position" ที่บอกว่าถือหุ้นตัวนี้ในแต่ละพอร์ตเท่าไร กด **+ Add** เพื่อเปิดฟอร์มเพิ่มรายการในพอร์ตนั้น
 5. **อัปเดตราคา** ทำได้สามทาง:
    - กดปุ่ม **Update prices** จะดึงราคาเฉพาะหุ้นที่เราถืออยู่ ราคาที่ดึงมาไม่ถึง 15 นาทีจะไม่ดึงซ้ำ
    - ระบบอัปเดตเองทุกวันทำการตอน 05:00 เวลาไทย ซึ่งเป็นช่วงหลังตลาดสหรัฐฯ ปิด
@@ -89,6 +91,9 @@ flowchart LR
 | `/portfolios/[id]`    | Page + Server Actions      | Dashboard ของพอร์ต, อัปเดตราคา, ใส่ราคาเอง, เปลี่ยนชื่อ/ลบพอร์ต           | ใช่                                           |
 | `…/[id]/transactions` | Page + Server Actions      | ตาราง ledger, เพิ่ม/แก้/ลบ                                                | ใช่                                           |
 | `…/[id]/import`       | Page + Server Actions      | อัปโหลดไฟล์ → preview → commit                                            | ใช่                                           |
+| `/quote/[symbol]`     | Page                       | ข้อมูลหุ้น: ราคา, stats, about, ข่าว, position ในแต่ละพอร์ต, ปุ่ม Add       | ใช่                                           |
+| `/api/search`         | Route Handler (GET)        | `?q=` ค้นหาหุ้น/ETF ตลาด US, 5 ผลแรกมีราคา (ใช้กับช่องค้นหา)               | ใช่                                           |
+| `/api/security`       | Route Handler (GET)        | `?symbol=` ชื่อ/ประเภท/sector/exchange + ราคาล่าสุด ไว้เติมฟอร์ม           | ใช่                                           |
 | `/api/prices/refresh` | Route Handler (GET/POST)   | POST จากผู้ใช้: refresh symbol ของตัวเอง / GET จาก cron: refresh ทุก symbol | session หรือ `CRON_SECRET`                    |
 | `/api/export`         | Route Handler (GET)        | สร้างไฟล์ xlsx / csv / json ของพอร์ตเดียว `?type=…&portfolio=<id>`        | ใช่                                           |
 | `/api/health`         | Route Handler (GET)        | ตอบ `{status, commit, time}` ไว้เช็คว่าเว็บยังทำงานและ deploy commit ไหน  | ไม่                                           |
@@ -231,7 +236,8 @@ README มีตัวอย่างที่คำนวณด้วยมื�
 
 ไฟล์อยู่ที่ `src/lib/prices/`
 
-- `finnhub.ts`: `getQuote(symbol)` ดึง price และ prev close ถ้าเจอ 429 จะโยน `RateLimitError`
+- `finnhub.ts`: `getQuote`, `searchSymbols`, `getProfile`, `getMetrics`, `getNews` แต่ละตัวมี parser แยก (`parseSearch` ฯลฯ) ที่ test ด้วย fixture JSON ได้ ถ้าเจอ 429 จะโยน `RateLimitError`
+- `market.ts`: ครอบฟังก์ชันข้างบนด้วย `"use cache"` ของ Next.js (เปิด `cacheComponents` อยู่แล้ว) แคชใช้ร่วมกันทุก user และไม่แคช error: ผลค้นหา, profile และ metrics เก็บ 1 วัน, ข่าว 30 นาที, quote ของหน้าหุ้น/ช่องค้นหา 5 นาที (ส่วน Dashboard ยังใช้ตาราง `quotes` เหมือนเดิม) ใช้ "use cache" แทนตารางใหม่ เพราะข้อมูลพวกนี้ไม่ใช่ข้อมูลของผู้ใช้ หายไปก็แค่ดึงใหม่
 - `fx.ts`: `getUsdThb()` ดึงอัตราจาก Frankfurter
 - `cache.ts`: `isFresh` และ `staleSymbols` ถือว่าราคาที่ดึงมาไม่ถึง **15 นาที**ยังใช้ได้
 - `refresh.ts`: `refreshPrices(symbols)` เรียก API ทีละตัวโดยเว้นช่วงระหว่างแต่ละครั้ง และหยุดทันทีเมื่อเจอ 429 แล้วเขียนผลลง `quotes` และ `fx_rates` ด้วย admin client (secret key)
@@ -421,5 +427,8 @@ next.config.ts           security headers
 | 10   | Export (xlsx, csv, json backup)                  | #20             |
 | 11   | Deploy (cron, security headers, health)          | #21 (รวมเข้า `main`), #22 |
 | 12   | README, CHANGELOG, ออก v0.1.0                    | #23             |
+| 13   | สมัคร/login ด้วย username + password              | #25             |
+| 14   | หลายพอร์ต                                        | #26             |
+| 15   | ค้นหาหุ้น + หน้าหุ้น `/quote/[symbol]`             | #27             |
 
 PR #13–#20 เคยตั้ง base เป็น branch ของ step ก่อนหน้า งานจึงไป merge อยู่ที่ branch นั้นแทน `main` ปัญหานี้แก้แล้วใน PR #21 ที่ merge ทั้งหมดเข้า `main` ตั้งแต่นั้นมา PR ทุกตัวตั้ง base เป็น `main`

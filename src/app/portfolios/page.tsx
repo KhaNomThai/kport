@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { SignOutButton } from "@/components/sign-out-button";
+import { SymbolSearch } from "@/components/symbol-search";
 import { combineSummaries } from "@/lib/calc";
 import { listPortfolios, loadPortfolio } from "@/lib/data/portfolio";
 import { fmt, fmtPct, tone } from "@/lib/format";
@@ -16,7 +17,8 @@ export default function PortfoliosPage() {
     <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-4 py-8 sm:px-6">
       <header className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="text-2xl font-semibold">Portfolios</h1>
-        <div className="flex items-center gap-4">
+        <div className="flex flex-wrap items-center gap-4">
+          <SymbolSearch className="w-full sm:w-64" />
           <Link href="/account" className={link}>
             Account
           </Link>

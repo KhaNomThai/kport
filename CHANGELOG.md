@@ -11,6 +11,8 @@ Planned for 0.2.0: see [docs/ROADMAP-v0.2.0.md](docs/ROADMAP-v0.2.0.md).
 
 - **Sign-up:** anyone can create an account with a username and password at `/signup`; browsers can save and fill the password.
 - **Multiple portfolios:** a `/portfolios` overview with per-portfolio cards and combined totals; create, rename and delete portfolios; a switcher in the header. Dashboard, transactions, import and export work per portfolio, and average cost and oversell checks are per portfolio. Old `/dashboard`, `/transactions` and `/import` URLs redirect to the overview.
+- **Stock search and quote pages:** a search box in the header finds US stocks and ETFs with live price and change; `/quote/[symbol]` shows price, key stats, company info, last week's news and your position in each portfolio, with an "+ Add" link that opens a prefilled transaction form.
+- **Transaction form** looks symbols up as you type and fills name, type, sector, exchange (and today's price for a trade dated today).
 - **Account page:** `/account` shows the username and links (or changes) an email, which then also works for sign-in.
 
 ### Changed

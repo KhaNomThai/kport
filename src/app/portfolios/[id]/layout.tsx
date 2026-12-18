@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ExportMenu } from "@/components/export-menu";
 import { SignOutButton } from "@/components/sign-out-button";
+import { SymbolSearch } from "@/components/symbol-search";
 import { listPortfolios } from "@/lib/data/portfolio";
 import { createClient } from "@/lib/supabase/server";
 import { PortfolioSettings } from "../portfolio-forms";
@@ -76,7 +77,8 @@ async function Header({
           Import
         </Link>
       </nav>
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <SymbolSearch className="w-full sm:w-56" />
         <ExportMenu portfolioId={id} />
         <details className="relative">
           <summary className="border-border hover:bg-card cursor-pointer list-none rounded-md border px-3 py-1.5 text-sm [&::-webkit-details-marker]:hidden">

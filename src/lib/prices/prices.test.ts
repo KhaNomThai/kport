@@ -25,6 +25,11 @@ describe("getQuote (Finnhub)", () => {
     expect(await getQuote("BRK.B", "secret", f)).toEqual({
       price: 190.5,
       prevClose: 189.5,
+      // Zero h/l/o (no trades yet today) fall back to the current price.
+      high: 190.5,
+      low: 190.5,
+      open: 190.5,
+      time: 1,
     });
     const [url, init] = f.mock.calls[0] as [string, RequestInit];
     expect(url).toBe("https://finnhub.io/api/v1/quote?symbol=BRK.B");
@@ -39,7 +44,7 @@ describe("getQuote (Finnhub)", () => {
   });
 
   it("falls back to price when prev close is missing", async () => {
-    expect(await getQuote("X", "k", fakeFetch({ c: 10 }))).toEqual({
+    expect(await getQuote("X", "k", fakeFetch({ c: 10 }))).toMatchObject({
       price: 10,
       prevClose: 10,
     });
