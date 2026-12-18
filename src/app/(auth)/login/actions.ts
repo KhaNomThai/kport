@@ -8,6 +8,7 @@ import {
   placeholderEmail,
   Username,
 } from "@/lib/auth/username";
+import { TOO_MANY_ATTEMPTS, allowAttempt } from "@/lib/auth/rate-limit";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
@@ -37,6 +38,8 @@ export async function signIn(
   const id = parseIdentifier(String(form.get("identifier") ?? ""));
   const password = String(form.get("password") ?? "");
   if (!id || !password) return BAD_LOGIN;
+  // Before the username lookup, so guessing usernames is throttled too.
+  if (!(await allowAttempt("sign-in"))) return { error: TOO_MANY_ATTEMPTS };
 
   const email =
     id.kind === "email" ? id.email : await emailForUsername(id.username);
@@ -64,6 +67,8 @@ export async function signUp(
   const { username, password } = parsed.data;
   if (form.get("confirm") !== password)
     return { error: "Passwords don't match." };
+  // The admin API has no rate limit of its own: this stops bulk sign-ups.
+  if (!(await allowAttempt("sign-up"))) return { error: TOO_MANY_ATTEMPTS };
 
   // Admin create: the account starts confirmed, so Supabase never tries to
   // email the placeholder address. The DB trigger adds the profile row.
