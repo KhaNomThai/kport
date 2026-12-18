@@ -5,3 +5,5 @@ coverage
 docs
 CLAUDE.md
 AGENTS.md
+coverage
+src/types/database.ts

@@ -1,0 +1,105 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import {
+  createTransaction,
+  deleteTransaction as deleteRow,
+  listSecurities,
+  listTransactions,
+  updateTransaction,
+  upsertSecurity,
+} from "@/lib/data/transactions";
+import { createClient } from "@/lib/supabase/server";
+import {
+  type LedgerChange,
+  checkLedgerChange,
+} from "@/lib/transactions/ledger";
+import {
+  SecurityInput,
+  TransactionInput,
+  formToObject,
+} from "@/lib/transactions/schema";
+
+export type ActionResult = { ok: true } | { ok: false; error: string };
+
+// Pages whose numbers come from the ledger.
+function revalidateLedgerPages() {
+  revalidatePath("/transactions");
+  revalidatePath("/dashboard");
+}
+
+const fail = (error: string): ActionResult => ({ ok: false, error });
+const firstIssue = (e: { issues: { message: string }[] }) =>
+  e.issues[0]?.message ?? "Invalid input.";
+
+/**
+ * Create (no id) or update (id) a transaction. The browser already validated,
+ * but this is the real gate: a Server Action is a public POST endpoint.
+ */
+export async function saveTransaction(
+  _prev: ActionResult | null,
+  form: FormData,
+): Promise<ActionResult> {
+  const fields = formToObject(form);
+  const parsed = TransactionInput.safeParse(fields);
+  if (!parsed.success) return fail(firstIssue(parsed.error));
+  const input = parsed.data;
+  const id = fields.id;
+
+  const db = await createClient();
+  const { data: claims } = await db.auth.getClaims();
+  if (!claims) return fail("Your session has expired. Sign in again.");
+
+  try {
+    // shortcut: read-check-write isn't atomic, so two tabs saving at once could
+    // slip an oversell past; move the check into a Postgres function if that matters.
+    const ledger = await listTransactions(db);
+    if (id && !ledger.some((t) => t.id === id))
+      return fail("Transaction not found.");
+    const change: LedgerChange = {
+      kind: "upsert",
+      tx: { id: id ?? "new", ...input },
+    };
+    const problem = checkLedgerChange(ledger, change);
+    if (problem) return fail(problem);
+
+    // New symbol: the form sent the security fields too.
+    if (fields.assetType) {
+      const known = (await listSecurities(db)).some(
+        (s) => s.symbol === input.symbol,
+      );
+      if (!known) {
+        const sec = SecurityInput.safeParse(fields);
+        if (!sec.success) return fail(firstIssue(sec.error));
+        await upsertSecurity(db, { symbol: input.symbol, ...sec.data });
+      }
+    }
+
+    if (id) await updateTransaction(db, id, input);
+    else await createTransaction(db, input);
+  } catch (e) {
+    return fail(
+      e instanceof Error ? e.message : "Could not save the transaction.",
+    );
+  }
+
+  revalidateLedgerPages();
+  return { ok: true };
+}
+
+export async function deleteTransaction(id: string): Promise<ActionResult> {
+  const db = await createClient();
+  try {
+    const ledger = await listTransactions(db);
+    if (!ledger.some((t) => t.id === id)) return fail("Transaction not found.");
+    const problem = checkLedgerChange(ledger, { kind: "delete", id });
+    if (problem) return fail(problem);
+    await deleteRow(db, id);
+  } catch (e) {
+    return fail(
+      e instanceof Error ? e.message : "Could not delete the transaction.",
+    );
+  }
+  revalidateLedgerPages();
+  return { ok: true };
+}

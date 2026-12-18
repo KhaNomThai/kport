@@ -10,5 +10,10 @@ export default defineConfig({
     // lib code (calc engine, parsers) is pure TS, so no DOM is needed.
     environment: "node",
     include: ["src/**/*.test.ts", "tests/**/*.test.ts"],
+    coverage: {
+      provider: "v8",
+      include: ["src/lib/**/*.ts"],
+      exclude: ["**/*.test.ts"],
+    },
   },
 });

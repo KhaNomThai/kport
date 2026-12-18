@@ -1,0 +1,307 @@
+"use client";
+
+import { useActionState, useEffect, useRef, useState } from "react";
+import { checkLedgerChange, sharesHeld } from "@/lib/transactions/ledger";
+import { TransactionInput } from "@/lib/transactions/schema";
+import type { Security, Transaction, TransactionType } from "@/types/portfolio";
+import { type ActionResult, saveTransaction } from "./actions";
+import { fmt } from "./format";
+
+interface Props {
+  editing: Transaction | null;
+  transactions: Transaction[];
+  securities: Security[];
+  defaultUsdThb: number | null;
+  onClose: () => void;
+}
+
+/** Today in the user's own timezone (not UTC), as YYYY-MM-DD. */
+function localToday(): string {
+  const d = new Date();
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+/** Up to `dp` decimals without trailing zeros; "" when not computable. */
+const toField = (n: number, dp: number) =>
+  Number.isFinite(n) && n > 0 ? String(Number(n.toFixed(dp))) : "";
+
+const input = "border-border bg-card w-full rounded-md border px-3 py-2";
+const label = "flex flex-col gap-1 text-sm font-medium";
+
+export function TransactionForm({
+  editing,
+  transactions,
+  securities,
+  defaultUsdThb,
+  onClose,
+}: Props) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  // showModal() gives a real modal: focus trap, Esc to close, backdrop.
+  useEffect(() => dialog.current?.showModal(), []);
+
+  const [type, setType] = useState<TransactionType>(editing?.type ?? "BUY");
+  const [date, setDate] = useState(editing?.date ?? localToday);
+  const [symbol, setSymbol] = useState(editing?.symbol ?? "");
+  const [price, setPrice] = useState(editing ? String(editing.priceUsd) : "");
+  const [qty, setQty] = useState(editing ? String(editing.quantity) : "");
+  const [amount, setAmount] = useState(
+    editing ? toField(editing.quantity * editing.priceUsd, 2) : "",
+  );
+  const [fee, setFee] = useState(editing ? String(editing.feeUsd) : "");
+  const [fx, setFx] = useState(
+    editing ? String(editing.usdThb) : String(defaultUsdThb ?? ""),
+  );
+  // Which of quantity/amount the user typed last: that one drives the other.
+  const [driver, setDriver] = useState<"qty" | "amount">("qty");
+
+  const [state, formAction, pending] = useActionState<
+    ActionResult | null,
+    FormData
+  >(async (prev, form) => {
+    const res = await saveTransaction(prev, form);
+    if (res.ok) onClose();
+    return res;
+  }, null);
+
+  const onQty = (v: string) => {
+    setQty(v);
+    setDriver("qty");
+    setAmount(toField(Number(v) * Number(price), 2));
+  };
+  const onAmount = (v: string) => {
+    setAmount(v);
+    setDriver("amount");
+    setQty(toField(Number(v) / Number(price), 7));
+  };
+  const onPrice = (v: string) => {
+    setPrice(v);
+    if (driver === "qty") setAmount(toField(Number(qty) * Number(v), 2));
+    else setQty(toField(Number(amount) / Number(v), 7));
+  };
+
+  // Live validation with the same schema + ledger rule the server uses.
+  const parsed = TransactionInput.safeParse({
+    date,
+    type,
+    symbol,
+    quantity: qty,
+    priceUsd: price,
+    feeUsd: fee || 0,
+    usdThb: fx,
+  });
+  const sym = symbol.trim().toUpperCase();
+  const isNewSymbol = sym !== "" && !securities.some((s) => s.symbol === sym);
+  const held =
+    type === "SELL" && sym
+      ? sharesHeld(transactions, sym, date, editing?.id)
+      : null;
+  const ledgerError = parsed.success
+    ? checkLedgerChange(transactions, {
+        kind: "upsert",
+        tx: { id: editing?.id ?? "new", ...parsed.data },
+      })
+    : null;
+
+  const t = parsed.success ? parsed.data : null;
+  const totalThb = t
+    ? (t.quantity * t.priceUsd + (t.type === "BUY" ? t.feeUsd : -t.feeUsd)) *
+      t.usdThb
+    : null;
+
+  return (
+    <dialog
+      ref={dialog}
+      onClose={onClose}
+      className="bg-background text-foreground border-border m-auto w-full max-w-lg rounded-xl border p-0 backdrop:bg-black/50"
+    >
+      <form action={formAction} className="flex flex-col gap-4 p-5">
+        <h2 className="text-lg font-semibold">
+          {editing ? "Edit transaction" : "Add transaction"}
+        </h2>
+        {editing && <input type="hidden" name="id" value={editing.id} />}
+
+        <fieldset className="grid grid-cols-2 gap-2" aria-label="Type">
+          {(["BUY", "SELL"] as const).map((v) => (
+            <label
+              key={v}
+              className={`cursor-pointer rounded-md border py-2 text-center font-semibold ${
+                type === v
+                  ? v === "BUY"
+                    ? "border-gain bg-gain/15 text-gain"
+                    : "border-loss bg-loss/15 text-loss"
+                  : "border-border text-muted"
+              }`}
+            >
+              <input
+                type="radio"
+                name="type"
+                value={v}
+                checked={type === v}
+                onChange={() => setType(v)}
+                className="sr-only"
+              />
+              {v}
+            </label>
+          ))}
+        </fieldset>
+
+        <div className="grid grid-cols-2 gap-3">
+          <label className={label}>
+            Date
+            <input
+              type="date"
+              name="date"
+              required
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+              className={input}
+            />
+          </label>
+          <label className={label}>
+            Symbol
+            <input
+              name="symbol"
+              required
+              list="kport-securities"
+              autoComplete="off"
+              value={symbol}
+              onChange={(e) => setSymbol(e.target.value.toUpperCase())}
+              className={input}
+            />
+            <datalist id="kport-securities">
+              {securities.map((s) => (
+                <option key={s.symbol} value={s.symbol}>
+                  {s.name}
+                </option>
+              ))}
+            </datalist>
+          </label>
+        </div>
+
+        {held !== null && (
+          <p className="text-muted text-sm">
+            Holding {fmt(held, 7)} {sym} shares on {date}
+          </p>
+        )}
+
+        {isNewSymbol && (
+          <fieldset className="border-border grid grid-cols-2 gap-3 rounded-md border p-3">
+            <legend className="text-muted px-1 text-sm">
+              New symbol: {sym}
+            </legend>
+            <label className={label}>
+              Name
+              <input name="name" className={input} />
+            </label>
+            <label className={label}>
+              Asset type
+              <select
+                name="assetType"
+                required
+                defaultValue="Stock"
+                className={input}
+              >
+                <option>Stock</option>
+                <option>ETF</option>
+              </select>
+            </label>
+            <label className={label}>
+              Sector
+              <input name="sector" placeholder="Unknown" className={input} />
+            </label>
+            <label className={label}>
+              Exchange
+              <input name="exchange" placeholder="NASDAQ" className={input} />
+            </label>
+          </fieldset>
+        )}
+
+        <div className="grid grid-cols-2 gap-3">
+          <label className={label}>
+            Price (USD)
+            <input
+              name="priceUsd"
+              inputMode="decimal"
+              required
+              value={price}
+              onChange={(e) => onPrice(e.target.value)}
+              className={input}
+            />
+          </label>
+          <label className={label}>
+            USD/THB
+            <input
+              name="usdThb"
+              inputMode="decimal"
+              required
+              value={fx}
+              onChange={(e) => setFx(e.target.value)}
+              className={input}
+            />
+          </label>
+          <label className={label}>
+            Quantity
+            <input
+              name="quantity"
+              inputMode="decimal"
+              required
+              value={qty}
+              onChange={(e) => onQty(e.target.value)}
+              className={input}
+            />
+          </label>
+          <label className={label}>
+            Amount (USD)
+            <input
+              inputMode="decimal"
+              value={amount}
+              onChange={(e) => onAmount(e.target.value)}
+              className={input}
+            />
+          </label>
+          <label className={label}>
+            Fee (USD)
+            <input
+              name="feeUsd"
+              inputMode="decimal"
+              placeholder="0"
+              value={fee}
+              onChange={(e) => setFee(e.target.value)}
+              className={input}
+            />
+          </label>
+          <div className={label}>
+            Total (THB, incl. fee)
+            <output className="py-2 text-lg tabular-nums">
+              {totalThb === null ? "—" : fmt(totalThb, 2)}
+            </output>
+          </div>
+        </div>
+
+        {(ledgerError || (state && !state.ok)) && (
+          <p role="alert" className="text-loss text-sm">
+            {ledgerError ?? (state && !state.ok ? state.error : "")}
+          </p>
+        )}
+
+        <div className="flex justify-end gap-2">
+          <button
+            type="button"
+            onClick={() => dialog.current?.close()}
+            className="border-border hover:bg-card rounded-md border px-4 py-2"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            disabled={pending || !parsed.success || !!ledgerError}
+            className="bg-accent rounded-md px-4 py-2 font-medium text-white disabled:opacity-60 dark:text-black"
+          >
+            {pending ? "Saving…" : "Save"}
+          </button>
+        </div>
+      </form>
+    </dialog>
+  );
+}
