@@ -115,6 +115,33 @@ describe("checkLedgerChange", () => {
     expect(checkLedgerChange(ledger, { kind: "delete", id: "s1" })).toBeNull();
   });
 
+  it("keeps an already-broken ledger editable, but not the broken row", () => {
+    // s1 oversells (left by two tabs saving at once): nothing else is blocked.
+    const broken = [
+      tx({ id: "b1", date: "2025-01-10", quantity: 1 }),
+      tx({ id: "s1", date: "2025-02-10", type: "SELL", quantity: 8 }),
+    ];
+    const other = tx({ id: "new", symbol: "QQQ", date: "2025-03-01" });
+    expect(checkLedgerChange(broken, { kind: "upsert", tx: other })).toBeNull();
+    expect(checkLedgerChange(broken, { kind: "delete", id: "s1" })).toBeNull();
+    const fixed = { ...broken[1]!, quantity: 1 };
+    expect(checkLedgerChange(broken, { kind: "upsert", tx: fixed })).toBeNull();
+    const stillBad = { ...broken[1]!, quantity: 5 };
+    expect(checkLedgerChange(broken, { kind: "upsert", tx: stillBad })).toMatch(
+      /exceeds/,
+    );
+    // A new oversell is still caught while the old one is there.
+    const sell = tx({
+      id: "new",
+      date: "2025-03-01",
+      type: "SELL",
+      quantity: 2,
+    });
+    expect(checkLedgerChange(broken, { kind: "upsert", tx: sell })).toMatch(
+      /exceeds/,
+    );
+  });
+
   it("same-day BUY then SELL is valid whatever the ids are", () => {
     const sameDay = [
       tx({ id: "zzz", date: "2025-04-01", quantity: 1 }),

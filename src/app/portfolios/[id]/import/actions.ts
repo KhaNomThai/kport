@@ -100,10 +100,14 @@ export async function commitImport(
       fresh.map((p) => ({ ...p.tx!, importHash: p.hash! })),
     );
 
-    // Safety net: if the ledger changed between preview and insert, undo this batch.
-    if (
-      validateTransactions(await listTransactions(db, portfolioId)).length > 0
-    ) {
+    // Safety net: if the ledger changed between preview and insert, undo this
+    // batch. Only errors the import added count: an already-broken row shows
+    // on the Transactions page and shouldn't block every import.
+    const broken = new Set(
+      validateTransactions(ledger).map((e) => e.transactionId),
+    );
+    const after = validateTransactions(await listTransactions(db, portfolioId));
+    if (after.some((e) => !broken.has(e.transactionId))) {
       await deleteTransactions(db, ids);
       return {
         ok: false,
