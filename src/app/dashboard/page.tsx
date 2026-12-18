@@ -1,15 +1,8 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { SignOutButton } from "@/components/sign-out-button";
-import {
-  computeHoldings,
-  computePositions,
-  computeSummary,
-  monthlyInvested,
-} from "@/lib/calc";
-import { getUsdThbRate, listManualPrices, listQuotes } from "@/lib/data/prices";
-import { listSecurities, listTransactions } from "@/lib/data/transactions";
-import { resolveQuotes } from "@/lib/prices/resolve";
+import { ExportMenu } from "@/components/export-menu";
+import { loadPortfolio } from "@/lib/data/portfolio";
 import { createClient } from "@/lib/supabase/server";
 import { HoldingsTable } from "./holdings-table";
 import { MonthlyChart } from "./monthly-chart";
@@ -38,7 +31,10 @@ export default function DashboardPage() {
             Import
           </Link>
         </nav>
-        <SignOutButton />
+        <div className="flex items-center gap-2">
+          <ExportMenu />
+          <SignOutButton />
+        </div>
       </header>
       {/* Data reads cookies (the user's session), so it must stream inside Suspense. */}
       <Suspense fallback={<p className="text-muted">Loading portfolio…</p>}>
@@ -49,15 +45,9 @@ export default function DashboardPage() {
 }
 
 async function Dashboard() {
-  const db = await createClient();
-  const [ledger, securities, manual, fx] = await Promise.all([
-    listTransactions(db),
-    listSecurities(db),
-    listManualPrices(db),
-    getUsdThbRate(db),
-  ]);
+  const data = await loadPortfolio(await createClient());
 
-  if (ledger.length === 0)
+  if (!data)
     return (
       <section className="border-border flex flex-col items-center gap-3 rounded-lg border border-dashed px-6 py-16 text-center">
         <h2 className="text-lg font-semibold">No transactions yet</h2>
@@ -76,20 +66,8 @@ async function Dashboard() {
       </section>
     );
 
-  const { positions } = computePositions(ledger);
-  const symbols = positions.filter((p) => p.shares > 0).map((p) => p.symbol);
-  const market = await listQuotes(db, symbols);
-  const { quotes, source } = resolveQuotes(symbols, manual, market);
-  // No cached FX yet: the newest trade's rate is the best estimate we have.
-  const fxNow = fx?.rate ?? ledger[0]!.usdThb;
-
-  const holdings = computeHoldings(positions, quotes, securities, fxNow);
-  const summary = computeSummary(holdings, positions, fxNow);
-  // Current month in Thai time, so the chart reaches "this month" before UTC does.
-  const thisMonth = new Date()
-    .toLocaleDateString("en-CA", { timeZone: "Asia/Bangkok" })
-    .slice(0, 7);
-  const monthly = monthlyInvested(ledger, thisMonth);
+  const { ledger, fx, market, source, fxNow, holdings, summary, monthly } =
+    data;
   const buys = ledger.filter((t) => t.type === "BUY").length;
 
   const lastUpdated =
