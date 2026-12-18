@@ -1,6 +1,6 @@
 # KPort: สรุปโปรเจกต์ฉบับละเอียด
 
-เอกสารนี้อธิบายว่า KPort คืออะไร ใช้งานอย่างไร และข้างในทำงานอย่างไร ณ เวอร์ชัน **v0.1.0** (MVP, 2026-12-18)
+เอกสารนี้อธิบายว่า KPort คืออะไร ใช้งานอย่างไร และข้างในทำงานอย่างไร ณ เวอร์ชัน **v0.2.0** (2026-12-18)
 ใช้แทนแผนโปรเจกต์และชุด prompt ที่ใช้ตอนเริ่มสร้าง ซึ่งลบออกไปแล้วเพราะทำครบทุกข้อแล้ว
 ถ้าต้องการฉบับภาษาอังกฤษสำหรับคนภายนอก ให้อ่าน [README](../README.md) ส่วนรายการสิ่งที่เปลี่ยนในแต่ละเวอร์ชันอยู่ใน [CHANGELOG](../CHANGELOG.md)
 
@@ -240,7 +240,8 @@ README มีตัวอย่างที่คำนวณด้วยมื�
 
 - `finnhub.ts`: `getQuote`, `searchSymbols`, `getProfile`, `getMetrics`, `getNews` แต่ละตัวมี parser แยก (`parseSearch` ฯลฯ) ที่ test ด้วย fixture JSON ได้ ถ้าเจอ 429 จะโยน `RateLimitError`
 - `twelvedata.ts`: `getTimeSeries` (ราคาย้อนหลังสำหรับกราฟ เพราะ candle ของ Finnhub ต้องเสียเงิน) และ `sliceRange` ตัดช่วง 1D/5D/1M/6M/YTD/1Y/5Y โดยนับย้อนจากวันทำการล่าสุดในข้อมูล ไม่ใช่จากวันนี้ (วันหยุดจะได้ยังเห็นข้อมูลครบ) ช่วงรายวันเริ่มที่ราคาปิดก่อนช่วงหนึ่งวัน เพื่อใช้เป็นฐานคิด % change
-- `market.ts`: ครอบฟังก์ชันข้างบนด้วย `"use cache"` ของ Next.js (เปิด `cacheComponents` อยู่แล้ว) แคชใช้ร่วมกันทุก user และไม่แคช error: ผลค้นหา, profile และ metrics เก็บ 1 วัน, ข่าว 30 นาที, quote ของหน้าหุ้น/ช่องค้นหา 5 นาที (ส่วน Dashboard ยังใช้ตาราง `quotes` เหมือนเดิม) ใช้ "use cache" แทนตารางใหม่ เพราะข้อมูลพวกนี้ไม่ใช่ข้อมูลของผู้ใช้ หายไปก็แค่ดึงใหม่
+- `market.ts`: ครอบฟังก์ชันข้างบนด้วย `"use cache"` ของ Next.js (เปิด `cacheComponents` อยู่แล้ว) แคชใช้ร่วมกันทุก user และไม่แคช error: ผลค้นหา, profile และ metrics เก็บ 1 วัน, ข่าว 30 นาที, quote ของหน้าหุ้น/ช่องค้นหา 5 นาที (ส่วน Dashboard ยังใช้ตาราง `quotes` เหมือนเดิม) ใช้ "use cache" แทนตารางใหม่ เพราะข้อมูลพวกนี้ไม่ใช่ข้อมูลของผู้ใช้ หายไปก็แค่ดึงใหม่ ส่วนกราฟราคา: แท่ง 5 นาทีของ 1D แคช 5 นาที, แท่ง 30 นาทีของ 5D แคช 30 นาที และ series รายวัน 5 ปีชุดเดียวที่ใช้ตัดช่วง 1M–5Y แคช 6 ชั่วโมง
+  - **ข้อควรระวัง:** ใน production build, Next.js จะเปลี่ยน message ของ error ที่ throw ออกจากฟังก์ชัน `"use cache"` เป็นข้อความกลางๆ จึงแยก 429 จาก error อื่นไม่ได้ `market.ts` เลยให้ 429 ออกจาก cache เป็นค่า `{ rateLimited: true }` (แคชไว้ไม่ถึงนาที) แล้ว throw ใหม่ข้างนอก cache (`limited` / `unlimited`)
 - `fx.ts`: `getUsdThb()` ดึงอัตราจาก Frankfurter
 - `cache.ts`: `isFresh` และ `staleSymbols` ถือว่าราคาที่ดึงมาไม่ถึง **15 นาที**ยังใช้ได้
 - `refresh.ts`: `refreshPrices(symbols)` เรียก API ทีละตัวโดยเว้นช่วงระหว่างแต่ละครั้ง และหยุดทันทีเมื่อเจอ 429 แล้วเขียนผลลง `quotes` และ `fx_rates` ด้วย admin client (secret key)
@@ -381,6 +382,7 @@ next.config.ts           security headers
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | browser + server  | public key (ข้อมูลมี RLS คุ้มครองอยู่)            |
 | `SUPABASE_SECRET_KEY`                  | server เท่านั้น   | เขียน cache ราคา, ข้าม RLS                        |
 | `FINNHUB_API_KEY`                      | server เท่านั้น   | ดึงราคาหุ้น                                       |
+| `TWELVE_DATA_API_KEY`                  | server เท่านั้น   | ราคาย้อนหลังสำหรับกราฟในหน้าหุ้น                  |
 | `CRON_SECRET`                          | server เท่านั้น   | อนุญาตให้ cron เรียก refresh                      |
 
 - **Supabase Auth:** ต้องตั้ง Site URL เป็นโดเมน production และเพิ่ม Redirect URLs ของ production, preview (`https://kport-*-khanomthais-projects.vercel.app/**`) และ localhost รวมทั้งปิด **Secure email change** (บัญชีที่ใช้อีเมลแฝงรับอีเมลยืนยันฝั่งอีเมลเดิมไม่ได้)
@@ -401,16 +403,17 @@ next.config.ts           security headers
 | `src/app/portfolios/[id]/transactions/actions.ts` | ตรวจ ledger แล้วเขียน แต่ไม่ได้ทำแบบ atomic ถ้าบันทึกพร้อมกันสองแท็บอาจขายเกินจำนวนที่ถือได้ | ย้ายไปทำใน Postgres function (RPC) |
 | `src/app/portfolios/[id]/sections.tsx` | total gain % คิดจากต้นทุนที่ยังถืออยู่ ถ้าขายออกไปเยอะ % จะดูสูงเกินจริง         | เปลี่ยนเป็น money-weighted return |
 
-**ยังไม่ได้ทดสอบบน production:** login บนมือถือ, เพิ่ม/import/export, เปิดไฟล์ใน Excel จริง, จอกว้าง 360px, dark mode และ cron รอบแรก
+**ทดสอบบน production แล้ว (v0.2.0, ผ่าน headless Chrome ด้วย user ทดสอบ):** สมัคร (รวม validation), login/ใส่รหัสผิด, สร้างพอร์ตที่สอง, import CSV + Tickers และ import ซ้ำ (จับซ้ำได้), export ทั้ง 4 แบบ, ค้นหา, หน้าหุ้นและกราฟทุกช่วง, จอ 390px (ไม่ล้นจอ) และ dark mode
+
+**ยังไม่ได้ทดสอบ:** เปิดไฟล์ export ใน Excel จริง, จอ 360px บนเครื่องจริง และ "use cache" บน Vercel ที่อาจแยกแคชตาม instance (เรียก API มากกว่าที่ประเมินไว้)
 
 **งานต่อไปที่เสนอไว้:**
 
 1. เก็บ snapshot มูลค่าพอร์ตรายวันผ่าน cron เพื่อทำกราฟมูลค่าย้อนหลัง
 2. ย้ายการแก้ ledger และการ import ไปเป็น Postgres RPC ที่ atomic
 3. เพิ่ม Playwright e2e และให้ CI รัน RLS check ด้วย
-4. เพิ่ม screenshot ใน README (`docs/screenshots/`)
 
-**Roadmap ระยะยาว:** เงินปันผล (หักภาษี ณ ที่จ่ายสหรัฐฯ 15%), stock split, หลายพอร์ต, XIRR/TWR และเทียบผลตอบแทนกับ S&P 500
+**Roadmap ระยะยาว:** เงินปันผล (หักภาษี ณ ที่จ่ายสหรัฐฯ 15%), stock split, XIRR/TWR และเทียบผลตอบแทนกับ S&P 500
 
 ---
 
@@ -434,5 +437,6 @@ next.config.ts           security headers
 | 14   | หลายพอร์ต                                        | #26             |
 | 15   | ค้นหาหุ้น + หน้าหุ้น `/quote/[symbol]`             | #27             |
 | 16   | กราฟราคาย้อนหลัง (Twelve Data)                    | #28             |
+| 17   | ทดสอบบน production, screenshot, ออก v0.2.0         | #29             |
 
 PR #13–#20 เคยตั้ง base เป็น branch ของ step ก่อนหน้า งานจึงไป merge อยู่ที่ branch นั้นแทน `main` ปัญหานี้แก้แล้วใน PR #21 ที่ merge ทั้งหมดเข้า `main` ตั้งแต่นั้นมา PR ทุกตัวตั้ง base เป็น `main`
