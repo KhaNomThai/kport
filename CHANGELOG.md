@@ -5,6 +5,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Changed
+
+- **Account:** linking or changing an email asks for the current password, so someone with only a signed-in session can't attach their own email.
+
+### Fixed
+
+- **Quote page:** the "Your position" gain shows ฿, and on phones the table fits without sideways scrolling (shares and average cost show from tablet width up).
+
 ## [0.2.0] - 2026-12-18
 
 Open sign-up, multiple portfolios, stock search, quote pages and price charts. The plan is in [docs/ROADMAP-v0.2.0.md](docs/ROADMAP-v0.2.0.md).
