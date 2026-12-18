@@ -5,6 +5,13 @@ import type { Holding, Security, Transaction } from "@/types/portfolio";
 /** Byte-order mark: tells Excel the file is UTF-8, so Thai text isn't garbled. */
 export const BOM = "\uFEFF";
 
+/**
+ * Text starting with = + - @ gets a leading ' so Excel shows it instead of
+ * running it as a formula: names and sectors come from imported files.
+ * Numbers are left alone. The /import parser strips the ' again.
+ */
+const UNPARSE = { escapeFormulae: true };
+
 /** Same columns the /import "kport" format reads, so the file round-trips. */
 export const TRANSACTION_COLUMNS = [
   "date",
@@ -41,7 +48,7 @@ export function transactionsCsv(
       t.feeUsd,
       t.usdThb,
     ]);
-  return BOM + Papa.unparse([[...TRANSACTION_COLUMNS], ...rows]);
+  return BOM + Papa.unparse([[...TRANSACTION_COLUMNS], ...rows], UNPARSE);
 }
 
 export function holdingsCsv(holdings: readonly Holding[]): string {
@@ -79,5 +86,5 @@ export function holdingsCsv(holdings: readonly Holding[]): string {
     h.returnThbPct * 100,
     h.weight * 100,
   ]);
-  return BOM + Papa.unparse([header, ...rows]);
+  return BOM + Papa.unparse([header, ...rows], UNPARSE);
 }

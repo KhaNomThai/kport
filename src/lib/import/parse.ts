@@ -1,7 +1,7 @@
 import Papa from "papaparse";
 import { type ParsedBackup, parseBackup } from "@/lib/export/json";
-import { TransactionInput } from "@/lib/transactions/schema";
-import type { AssetType, Security } from "@/types/portfolio";
+import { SecurityRow, TransactionInput } from "@/lib/transactions/schema";
+import type { Security } from "@/types/portfolio";
 
 /**
  * Pure CSV parsing for /import. Three formats, detected by their headers:
@@ -63,7 +63,10 @@ export function parseImportCsv(text: string): ParsedCsv {
   }
   const cell = (r: string[], f: Field) => {
     const i = index[f];
-    return i === undefined ? "" : (r[i] ?? "").trim();
+    // Our CSV export puts ' before a leading = + - @ (Excel formula guard).
+    return i === undefined
+      ? ""
+      : (r[i] ?? "").trim().replace(/^'(?=[=+\-@\t\r])/, "");
   };
 
   if (
@@ -71,17 +74,18 @@ export function parseImportCsv(text: string): ParsedCsv {
     index.assetType !== undefined &&
     index.quantity === undefined
   ) {
-    const securities = body
-      .map((r): Security => ({
-        symbol: cell(r, "symbol").toUpperCase(),
+    // Rows whose symbol isn't a valid ticker (blank, or not one at all) are
+    // left out; the preview lists exactly what will be saved.
+    const securities = body.flatMap((r): Security[] => {
+      const row = SecurityRow.safeParse({
+        symbol: cell(r, "symbol"),
         name: cell(r, "whatItIs") || cell(r, "name"),
-        assetType: (/etf/i.test(cell(r, "assetType"))
-          ? "ETF"
-          : "Stock") as AssetType,
-        sector: cell(r, "sector") || "Unknown",
-        exchange: cell(r, "exchange").toUpperCase(),
-      }))
-      .filter((s) => s.symbol !== "");
+        assetType: /etf/i.test(cell(r, "assetType")) ? "ETF" : "Stock",
+        sector: cell(r, "sector"),
+        exchange: cell(r, "exchange"),
+      });
+      return row.success ? [row.data] : [];
+    });
     return { format: "tickers", securities };
   }
 
@@ -119,8 +123,9 @@ export function parseImportCsv(text: string): ParsedCsv {
       line,
       input: {
         ...parsed.data,
-        name: cell(r, "name"),
-        exchange: cell(r, "exchange").toUpperCase(),
+        // Same caps as a security record (SecurityRow).
+        name: cell(r, "name").slice(0, 100),
+        exchange: cell(r, "exchange").toUpperCase().slice(0, 20),
       },
     };
   });

@@ -4,17 +4,15 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { clearManualPrice, setManualPrice } from "@/lib/data/prices";
 import { createClient } from "@/lib/supabase/server";
-import { formToObject } from "@/lib/transactions/schema";
+import { Ticker, amount, formToObject } from "@/lib/transactions/schema";
 
 export type PriceActionResult = { ok: true } | { ok: false; error: string };
 
+// Same rules as the transaction form: manual_prices.price is numeric(20,6).
 const ManualPriceInput = z.object({
-  symbol: z.string().trim().toUpperCase().min(1),
-  price: z.coerce.number().positive("Price must be greater than 0"),
-  prevClose: z.coerce
-    .number()
-    .positive("Previous close must be greater than 0")
-    .optional(),
+  symbol: Ticker,
+  price: amount(6, 1e9, "Price"),
+  prevClose: amount(6, 1e9, "Previous close").optional(),
 });
 
 export async function saveManualPrice(

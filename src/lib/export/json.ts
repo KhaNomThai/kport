@@ -2,7 +2,12 @@ import { z } from "zod";
 import { ledgerOrder } from "@/lib/calc";
 import type { TxRow } from "@/lib/import/parse";
 import type { ManualPrice } from "@/lib/prices/resolve";
-import { TransactionInput } from "@/lib/transactions/schema";
+import {
+  SecurityRow,
+  Ticker,
+  TransactionInput,
+  amount,
+} from "@/lib/transactions/schema";
 import type { Security, Transaction } from "@/types/portfolio";
 
 export interface Backup {
@@ -33,22 +38,14 @@ export function backupJson(data: Omit<Backup, "app" | "version">): string {
 const BackupSchema = z.object({
   app: z.literal("KPort"),
   version: z.literal(1),
-  securities: z.array(
-    z.object({
-      symbol: z.string().trim().toUpperCase().min(1).max(15),
-      name: z.string().max(100),
-      assetType: z.enum(["Stock", "ETF"]),
-      sector: z.string().max(60),
-      exchange: z.string().max(20),
-    }),
-  ),
+  securities: z.array(SecurityRow),
   // Rows are checked one by one below, so one bad row doesn't reject the file.
   transactions: z.array(z.record(z.string(), z.unknown())),
   manualPrices: z.array(
     z.object({
-      symbol: z.string().trim().toUpperCase().min(1).max(15),
-      price: z.number().positive(),
-      prevClose: z.number().positive().nullable(),
+      symbol: Ticker,
+      price: amount(6, 1e9, "Price"),
+      prevClose: amount(6, 1e9, "Previous close").nullable(),
     }),
   ),
 });

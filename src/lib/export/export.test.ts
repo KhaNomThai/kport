@@ -96,6 +96,60 @@ describe("transactionsCsv", () => {
   });
 });
 
+describe("formula injection", () => {
+  it("escapes text cells Excel would run, and import strips the guard", () => {
+    const evil = '=HYPERLINK("http://evil","x")';
+    const ledger = [
+      {
+        id: "a",
+        date: "2025-05-05",
+        type: "BUY" as const,
+        symbol: "VOO",
+        quantity: 1,
+        priceUsd: 500,
+        feeUsd: 0,
+        usdThb: 34,
+      },
+    ];
+    const csv = transactionsCsv(ledger, [
+      {
+        symbol: "VOO",
+        name: evil,
+        assetType: "ETF",
+        sector: "+cmd",
+        exchange: "@X",
+      },
+    ]);
+    expect(csv).toContain(`"'=HYPERLINK`);
+    expect(csv).not.toMatch(/,=/);
+    const p = parseImportCsv(csv);
+    if (p.format !== "kport") throw new Error("format");
+    expect(p.rows[0]?.input).toMatchObject({ name: evil, exchange: "@X" });
+  });
+
+  it("leaves negative numbers as numbers", () => {
+    const [h] = computeHoldings(
+      computePositions([
+        {
+          id: "a",
+          date: "2025-01-01",
+          type: "BUY",
+          symbol: "VOO",
+          quantity: 1,
+          priceUsd: 500,
+          feeUsd: 0,
+          usdThb: 34,
+        },
+      ]).positions,
+      [{ symbol: "VOO", price: 400, prevClose: 400, fetchedAt: "" }],
+      [],
+      34,
+    );
+    const row = holdingsCsv([h!]).split("\r\n")[1]!;
+    expect(row).toContain(",-3400,"); // gain_thb, not '-3400
+  });
+});
+
 describe("export order", () => {
   it("lists a day's trades in entry order, so re-import keeps the sequence", () => {
     const day = (id: string, type: "BUY" | "SELL", seq: number) => ({

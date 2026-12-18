@@ -47,10 +47,31 @@ describe("TransactionInput", () => {
     ["date", "01/03/2025"],
     ["type", "HOLD"],
     ["symbol", "BRK B"],
+    ["symbol", "-1+2"], // a leading '-' would run as a formula in Excel
+    ["quantity", "1e10"],
+    ["quantity", "0.00000000001"], // rounds to 0 at numeric(20,10)
+    ["priceUsd", "Infinity"],
+    ["usdThb", "3400"],
   ])("rejects %s = %s", (field, value) => {
     expect(
       TransactionInput.safeParse({ ...valid, [field]: value }).success,
     ).toBe(false);
+  });
+
+  it("rounds to the decimals the database keeps", () => {
+    const t = TransactionInput.parse({
+      ...valid,
+      quantity: "0.123456789012",
+      priceUsd: "1.23456789",
+      feeUsd: "0.1234567",
+      usdThb: "34.12345678",
+    });
+    expect(t).toMatchObject({
+      quantity: 0.123456789,
+      priceUsd: 1.234568,
+      feeUsd: 0.123457,
+      usdThb: 34.123457,
+    });
   });
 
   it("formToObject drops empty fields so defaults apply", () => {
