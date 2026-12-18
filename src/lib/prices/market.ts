@@ -3,6 +3,7 @@ import { cacheLife } from "next/cache";
 import { bangkokToday } from "@/lib/data/portfolio";
 import type { Security } from "@/types/portfolio";
 import * as finnhub from "./finnhub";
+import { type SeriesKey, getTimeSeries } from "./twelvedata";
 
 /**
  * Cached market data for search and the quote page. "use cache" keys each
@@ -64,4 +65,18 @@ export async function securityInfo(symbol: string): Promise<Security> {
     sector: profile?.industry || (hit?.assetType === "ETF" ? "ETF" : ""),
     exchange: profile?.exchange ?? "",
   };
+}
+
+/** Price history for the chart; null when no Twelve Data key is configured. */
+export async function getPriceSeries(symbol: string, series: SeriesKey) {
+  "use cache";
+  // Intraday moves while the market is open; daily closes change once a day.
+  cacheLife(
+    series === "daily"
+      ? { stale: 3600, revalidate: 6 * 3600, expire: 86400 }
+      : { stale: 60, revalidate: series === "1D" ? 300 : 1800, expire: 86400 },
+  );
+  const key = process.env.TWELVE_DATA_API_KEY;
+  if (!key) return null;
+  return getTimeSeries(symbol, series, key);
 }
