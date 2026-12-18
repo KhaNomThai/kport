@@ -66,6 +66,15 @@ begin
   exception when foreign_key_violation then null; -- expected
   end;
 
+  -- B can't write into A's ledger through write_ledger either: A's portfolio
+  -- is invisible, so the version check fails before anything is written.
+  begin
+    perform public.write_ledger('00000000-0000-0000-0000-0000000000a1', 0,
+      p_delete_ids => array(select id from public.transactions));
+    raise exception 'B called write_ledger on A''s portfolio';
+  exception when serialization_failure then null; -- expected
+  end;
+
   -- Shared market cache: readable, but not writable from a client.
   begin
     insert into public.quotes (symbol, price) values ('NVDA', 1);

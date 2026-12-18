@@ -76,6 +76,7 @@ export type Database = {
           base_currency: string;
           created_at: string;
           id: string;
+          ledger_version: number;
           name: string;
           user_id: string;
         };
@@ -84,6 +85,7 @@ export type Database = {
           base_currency?: string;
           created_at?: string;
           id?: string;
+          ledger_version?: number;
           name: string;
           user_id?: string;
         };
@@ -91,6 +93,7 @@ export type Database = {
           base_currency?: string;
           created_at?: string;
           id?: string;
+          ledger_version?: number;
           name?: string;
           user_id?: string;
         };
@@ -236,6 +239,15 @@ export type Database = {
       hit_rate_limit: {
         Args: { p_key: string; p_max: number; p_window_seconds: number };
         Returns: boolean;
+      };
+      write_ledger: {
+        Args: {
+          p_delete_ids?: string[];
+          p_portfolio_id: string;
+          p_rows?: Json;
+          p_version: number;
+        };
+        Returns: number;
       };
     };
     Enums: {
