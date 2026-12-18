@@ -3,6 +3,23 @@
 All notable changes to KPort are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+Planned for 0.2.0: see [docs/ROADMAP-v0.2.0.md](docs/ROADMAP-v0.2.0.md).
+
+### Added
+
+- **Sign-up:** anyone can create an account with a username and password at `/signup`; browsers can save and fill the password.
+- **Account page:** `/account` shows the username and links (or changes) an email, which then also works for sign-in.
+
+### Changed
+
+- **Login** takes a username or a linked email plus a password.
+
+### Removed
+
+- Magic-link login.
+
 ## [0.1.0] - 2026-12-18
 
 First MVP: it replaces the "Portfolio Tracker" Google Sheet, live at [kport.kulac.dev](https://kport.kulac.dev).
@@ -23,4 +40,5 @@ First MVP: it replaces the "Portfolio Tracker" Google Sheet, live at [kport.kula
 
 - Same-day trades replay BUYs before SELLs, so a buy and a sell on one day no longer report a false oversell.
 
+[Unreleased]: https://github.com/KhaNomThai/kport/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/KhaNomThai/kport/releases/tag/v0.1.0
