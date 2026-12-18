@@ -17,6 +17,7 @@ import {
 } from "@/lib/prices/market";
 import { createClient } from "@/lib/supabase/server";
 import { TransactionInput } from "@/lib/transactions/schema";
+import { PriceChart } from "./price-chart";
 
 const link = "text-accent text-sm hover:underline";
 const card = "border-border bg-card rounded-xl border p-4";
@@ -123,6 +124,8 @@ async function Quote({ params }: Pick<PageProps<"/quote/[symbol]">, "params">) {
           </p>
         )}
       </section>
+
+      <PriceChart symbol={symbol} />
 
       <Suspense fallback={<p className="text-muted">Loading portfolios…</p>}>
         <YourPosition symbol={symbol} quote={quote} />
