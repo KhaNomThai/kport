@@ -7,9 +7,14 @@ import type {
 } from "@/types/portfolio";
 import { D, type Dec, ZERO } from "./decimal";
 
-/** Date order, then id, so same-day trades replay in a stable, repeatable order. */
+/**
+ * Date order; on the same day BUYs before SELLs (ids are random UUIDs, so
+ * ordering by id alone could replay a same-day sell before its buy); then id
+ * so the order is stable and repeatable.
+ */
 function byDateThenId(a: Transaction, b: Transaction): number {
   if (a.date !== b.date) return a.date < b.date ? -1 : 1; // YYYY-MM-DD sorts as text
+  if (a.type !== b.type) return a.type === "BUY" ? -1 : 1;
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 }
 
