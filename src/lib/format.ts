@@ -9,6 +9,10 @@ export const fmt = (n: number, dp: number) =>
 export const fmtSigned = (n: number, dp: number) =>
   (n > 0 ? "+" : "") + fmt(n, dp);
 
+/** ฿ with sign for gains: "+฿1,234" / "-฿56". */
+export const thbSigned = (n: number, dp = 0) =>
+  (n < 0 ? "-" : n > 0 ? "+" : "") + "฿" + fmt(Math.abs(n), dp);
+
 /** Fraction → signed percent: 0.092 → "+9.20%". */
 export const fmtPct = (fraction: number, dp = 2) =>
   fmtSigned(fraction * 100, dp) + "%";

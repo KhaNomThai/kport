@@ -22,6 +22,17 @@ export function LinkEmailForm() {
         autoComplete="email"
         className="border-border bg-card rounded-md border px-3 py-2"
       />
+      <label htmlFor="current-password" className="text-sm font-medium">
+        Current password
+      </label>
+      <input
+        id="current-password"
+        name="password"
+        type="password"
+        required
+        autoComplete="current-password"
+        className="border-border bg-card rounded-md border px-3 py-2"
+      />
       <button
         type="submit"
         disabled={pending}

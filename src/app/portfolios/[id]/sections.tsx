@@ -1,6 +1,6 @@
 // Static dashboard sections: Server Components, so they ship no JavaScript.
 import type { ReactNode } from "react";
-import { fmt, fmtPct, fmtSigned, tone } from "@/lib/format";
+import { fmt, fmtPct, fmtSigned, thbSigned, tone } from "@/lib/format";
 import type {
   AllocationSlice,
   Holding,
@@ -8,10 +8,6 @@ import type {
 } from "@/types/portfolio";
 
 const card = "border-border rounded-lg border p-4";
-
-/** ฿ with sign for gains: "+฿1,234" / "-฿56". */
-const thbSigned = (n: number, dp = 0) =>
-  (n < 0 ? "-" : n > 0 ? "+" : "") + "฿" + fmt(Math.abs(n), dp);
 
 // Mid tones that read on both light and dark backgrounds with black text;
 // green/red are left out so allocation never looks like gain/loss.

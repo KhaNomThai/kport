@@ -6,7 +6,7 @@ import { computeHoldings, computePositions } from "@/lib/calc";
 import { listPortfolios } from "@/lib/data/portfolio";
 import { getUsdThbRate } from "@/lib/data/prices";
 import { listTransactions } from "@/lib/data/transactions";
-import { fmt, fmtPct, fmtSigned, tone } from "@/lib/format";
+import { fmt, fmtPct, fmtSigned, thbSigned, tone } from "@/lib/format";
 import type { MarketQuote } from "@/lib/prices/finnhub";
 import {
   getMetrics,
@@ -21,6 +21,7 @@ import { PriceChart } from "./price-chart";
 
 const link = "text-accent text-sm hover:underline";
 const card = "border-border bg-card rounded-xl border p-4";
+const wide = "hidden sm:table-cell";
 const usd = (n: number | null | undefined) =>
   n == null ? "—" : `$${fmt(n, 2)}`;
 const bangkokTime = (unix: number) =>
@@ -242,8 +243,13 @@ async function YourPosition({
           <thead className="text-muted text-left">
             <tr>
               <th className="py-1 pr-4 font-medium">Portfolio</th>
-              <th className="py-1 pr-4 text-right font-medium">Shares</th>
-              <th className="py-1 pr-4 text-right font-medium">Avg cost</th>
+              {/* Shares and avg cost give way on phones so the row fits without scrolling. */}
+              <th className={`${wide} py-1 pr-4 text-right font-medium`}>
+                Shares
+              </th>
+              <th className={`${wide} py-1 pr-4 text-right font-medium`}>
+                Avg cost
+              </th>
               <th className="py-1 pr-4 text-right font-medium">Market value</th>
               <th className="py-1 pr-4 text-right font-medium">
                 Unrealized gain
@@ -259,10 +265,10 @@ async function YourPosition({
                     {name}
                   </Link>
                 </td>
-                <td className="py-2 pr-4 text-right tabular-nums">
+                <td className={`${wide} py-2 pr-4 text-right tabular-nums`}>
                   {h ? fmt(h.shares, 4) : "—"}
                 </td>
-                <td className="py-2 pr-4 text-right tabular-nums">
+                <td className={`${wide} py-2 pr-4 text-right tabular-nums`}>
                   {h ? usd(h.avgCostUsd) : "—"}
                 </td>
                 <td className="py-2 pr-4 text-right tabular-nums">
@@ -271,9 +277,17 @@ async function YourPosition({
                 <td
                   className={`py-2 pr-4 text-right tabular-nums ${h ? tone(h.unrealizedThb) : ""}`}
                 >
-                  {h
-                    ? `${fmtSigned(h.unrealizedThb, 2)} (${fmtPct(h.returnThbPct)})`
-                    : "—"}
+                  {h ? (
+                    <>
+                      {thbSigned(h.unrealizedThb, 2)}{" "}
+                      {/* Own line on phones, beside the amount from sm up. */}
+                      <span className="block sm:inline">
+                        ({fmtPct(h.returnThbPct)})
+                      </span>
+                    </>
+                  ) : (
+                    "—"
+                  )}
                 </td>
                 <td className="py-2 text-right">
                   <Link

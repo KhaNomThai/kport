@@ -286,7 +286,7 @@ Vercel เรียก `GET /api/prices/refresh` พร้อมส่ง header
 
 | ชั้น          | ทำอะไรไว้                                                                                                               |
 | ------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| Auth          | username + password (map เป็นอีเมลแฝงผ่านตาราง `profiles`), session อยู่ใน cookie, `proxy.ts` refresh session และกั้นหน้าที่ต้อง login                    |
+| Auth          | username + password (map เป็นอีเมลแฝงผ่านตาราง `profiles`), session อยู่ใน cookie, `proxy.ts` refresh session และกั้นหน้าที่ต้อง login, ผูกหรือเปลี่ยนอีเมลต้องใส่รหัสผ่านปัจจุบัน (ตรวจด้วย client ที่ไม่ใช้ cookie แล้ว sign out ทันที) คนที่ได้แค่ session ไปจึงผูกอีเมลของตัวเองไม่ได้ |
 | Database      | เปิด RLS ทุกตาราง, `revoke all` จาก `anon`, policy ให้เข้าถึงได้เฉพาะแถวของตัวเอง, cache ราคาให้ผู้ใช้อ่านได้อย่างเดียว |
 | Input         | Zod ตรวจทั้งใน browser และใน Server Action และ DB มี `check` constraint อีกชั้น                                          |
 | Business rule | replay ทั้ง ledger ก่อนเขียนทุกครั้ง จึงขายเกินจำนวนที่ถือไม่ได้                                                        |
@@ -307,7 +307,7 @@ src/
   app/
     (auth)/login/        หน้า login + Server Action signIn/signUp
     (auth)/signup/       หน้าสมัคร
-    account/             ดู username และผูกอีเมล
+    account/             ดู username และผูกอีเมล (ต้องใส่รหัสผ่านปัจจุบัน)
     auth/callback/       ยืนยันอีเมลที่ผูก
     portfolios/          ภาพรวมทุกพอร์ต + action สร้าง/เปลี่ยนชื่อ/ลบพอร์ต
       [id]/              layout (ตัวสลับพอร์ต, แท็บ, Export, Settings) + dashboard
