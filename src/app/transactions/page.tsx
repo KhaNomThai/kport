@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import { ExportMenu } from "@/components/export-menu";
 import { SignOutButton } from "@/components/sign-out-button";
 import { computePositions } from "@/lib/calc";
 import {
@@ -13,7 +14,7 @@ import { TransactionsView } from "./transactions-view";
 export default function TransactionsPage() {
   return (
     <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-4 px-4 py-8 sm:px-6">
-      <header className="flex items-center justify-between gap-4">
+      <header className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-baseline gap-4">
           <h1 className="text-2xl font-semibold">Transactions</h1>
           <Link
@@ -26,7 +27,10 @@ export default function TransactionsPage() {
             Import CSV
           </Link>
         </div>
-        <SignOutButton />
+        <div className="flex items-center gap-2">
+          <ExportMenu />
+          <SignOutButton />
+        </div>
       </header>
       {/* Reads cookies (the session), so it must stream inside Suspense. */}
       <Suspense fallback={<p className="text-muted">Loading…</p>}>
