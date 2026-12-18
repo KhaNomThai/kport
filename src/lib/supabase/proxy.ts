@@ -3,7 +3,7 @@ import { type NextRequest, NextResponse } from "next/server";
 import { supabaseEnv } from "./env";
 
 /** Pages that need a signed-in user. Everything else (/, /login, /signup, /auth/*) is public. */
-const PROTECTED = ["/portfolios", "/account"];
+const PROTECTED = ["/portfolios", "/quote", "/account"];
 
 const isProtected = (path: string) =>
   PROTECTED.some((p) => path === p || path.startsWith(`${p}/`));
