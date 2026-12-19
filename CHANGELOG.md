@@ -9,6 +9,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - **Saving from two tabs at once** can no longer oversell: saves, deletes and imports go through one database function that writes only if the ledger hasn't changed since it was checked (`portfolios.ledger_version`), and otherwise checks again on the new ledger. An import goes in whole or not at all.
 - **Total gain %** on the dashboard is over all money invested (every BUY in THB), so it no longer shoots up after selling most of a position.
+- **"Last updated"** on the dashboard shows Bangkok time; on page load it showed UTC.
 
 ### Added
 

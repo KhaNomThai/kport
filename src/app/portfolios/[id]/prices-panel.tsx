@@ -38,11 +38,15 @@ export const SOURCE_BADGE: Record<PriceSource, [string, string]> = {
   none: ["No price yet", "bg-loss/15 text-loss"],
 };
 
-/** Shown in the viewer's own timezone; the server renders UTC, hence the warning opt-out. */
-function LocalTime({ iso }: { iso: string }) {
+/**
+ * Pinned to Bangkok time, like the quote page. Without a fixed timeZone the
+ * server renders UTC, and the client keeps that text on hydration.
+ */
+function BangkokTime({ iso }: { iso: string }) {
   return (
-    <time dateTime={iso} suppressHydrationWarning>
+    <time dateTime={iso}>
       {new Date(iso).toLocaleString("en-GB", {
+        timeZone: "Asia/Bangkok",
         dateStyle: "medium",
         timeStyle: "short",
       })}
@@ -90,7 +94,7 @@ export function PricesBar({ fx, lastUpdated }: Props) {
       <div className="flex flex-wrap items-center gap-3">
         <span className="text-muted text-sm">
           Last updated:{" "}
-          {lastUpdated ? <LocalTime iso={lastUpdated} /> : "never"}
+          {lastUpdated ? <BangkokTime iso={lastUpdated} /> : "never"}
           {fx && <> · USD/THB {fmt(fx.rate, 4)}</>}
         </span>
         <button
