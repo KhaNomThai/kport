@@ -31,7 +31,14 @@ interface Loaded {
 }
 
 /** Price history with Google-Finance-style range buttons; data via /api/chart. */
-export function PriceChart({ symbol }: { symbol: string }) {
+export function PriceChart({
+  symbol,
+  today,
+}: {
+  symbol: string;
+  /** The header's Finnhub quote, so the 1D change matches "today" exactly. */
+  today: { price: number; prevClose: number };
+}) {
   const [range, setRange] = useState<Range>("1M");
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const key = `${symbol}:${range}`;
@@ -56,8 +63,12 @@ export function PriceChart({ symbol }: { symbol: string }) {
   // A response for an older range still in state counts as loading.
   const current = loaded?.key === key ? loaded : null;
   const points = current?.points ?? [];
-  const first = points[0]?.close;
-  const last = points.at(-1)?.close;
+  // 1D measures from yesterday's close like the header (and Google Finance),
+  // not from the first intraday bar; other ranges use the series' own ends.
+  const first =
+    range === "1D" && points.length ? today.prevClose : points[0]?.close;
+  const last =
+    range === "1D" && points.length ? today.price : points.at(-1)?.close;
   const change = first && last ? last - first : null;
   const color = change !== null && change < 0 ? "var(--loss)" : "var(--gain)";
 
