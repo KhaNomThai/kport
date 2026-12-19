@@ -130,7 +130,10 @@ async function Quote({ params }: Pick<PageProps<"/quote/[symbol]">, "params">) {
         )}
       </section>
 
-      <PriceChart symbol={symbol} />
+      <PriceChart
+        symbol={symbol}
+        today={{ price: quote.price, prevClose: quote.prevClose }}
+      />
 
       <Suspense fallback={<p className="text-muted">Loading portfolios…</p>}>
         <YourPosition symbol={symbol} quote={quote} />
