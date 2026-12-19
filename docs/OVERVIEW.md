@@ -101,7 +101,7 @@ flowchart LR
 
 **ส่วนประกอบของ Dashboard:**
 
-- **Hero:** มูลค่าพอร์ตเป็นบาท, total gain (unrealized + realized) และการเปลี่ยนแปลงวันนี้
+- **Hero:** มูลค่าพอร์ตเป็นบาท, total gain (unrealized + realized) และการเปลี่ยนแปลงวันนี้ % ของ total gain หารด้วยเงินที่ลงไปทั้งหมด (ผลรวม BUY ทุกรายการเป็นบาท) ไม่ใช่ต้นทุนที่ยังถืออยู่ ขายออกไปเยอะแล้ว % จึงไม่พุ่งเกินจริง
 - **KPI cards:** ต้นทุน, unrealized gain, realized gain, return % (บาทและดอลลาร์) และ avg buy FX
 - **Allocation strip:** แถบสัดส่วนของแต่ละหุ้น
 - **Where the gain comes from:** แยกกำไรว่ามาจากราคาหุ้นเท่าไร และมาจากค่าเงินเท่าไร
@@ -183,7 +183,7 @@ schema อยู่ใน `supabase/migrations/` ส่วน type ฝั่ง 
 
 | Table           | Key                       | เก็บอะไร                                                                                                                      | ใครเข้าถึงได้                                     |
 | --------------- | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
-| `portfolios`    | `id`                      | พอร์ตของผู้ใช้ มีได้หลายพอร์ต (ตอนสมัครสร้าง MyPort ให้) ชื่อห้ามซ้ำในผู้ใช้คนเดียวกัน                                          | เจ้าของ                                           |
+| `portfolios`    | `id`                      | พอร์ตของผู้ใช้ มีได้หลายพอร์ต (ตอนสมัครสร้าง MyPort ให้) ชื่อห้ามซ้ำในผู้ใช้คนเดียวกัน, `ledger_version` นับว่า ledger ถูกเขียนไปกี่ครั้ง | เจ้าของ                                           |
 | `securities`    | (`user_id`, `symbol`)     | ชื่อ, `asset_type` (Stock/ETF), sector, exchange ของแต่ละ symbol                                                              | เจ้าของ                                           |
 | `transactions`  | `id`                      | `trade_date`, `type` (BUY/SELL), `symbol`, `quantity` numeric(20,10), `price_usd`, `fee_usd`, `usd_thb`, `note`, `import_hash`, `seq` (ลำดับที่บันทึก) | เจ้าของ                                           |
 | `manual_prices` | (`user_id`, `symbol`)     | ราคาและ prev close ที่ผู้ใช้ใส่เอง                                                                                            | เจ้าของ                                           |
@@ -197,6 +197,7 @@ schema อยู่ใน `supabase/migrations/` ส่วน type ฝั่ง 
 - `check` constraint กันข้อมูลเสียตั้งแต่ระดับ DB เช่น `quantity > 0`, `price_usd > 0`, `fee_usd >= 0`, symbol ต้องเป็นตัวพิมพ์ใหญ่ และ type ต้องเป็น BUY หรือ SELL เท่านั้น
 - unique index `(portfolio_id, import_hash)` กัน import แถวเดียวกันซ้ำในพอร์ตเดียวกันในระดับ DB (ไฟล์เดียวกัน import เข้าคนละพอร์ตได้)
 - `seq` เป็น identity column: ledger เก็บแค่วันที่ไม่มีเวลา ลำดับที่บันทึกจึงใช้แทนลำดับที่เกิดขึ้นจริงภายในวันเดียวกัน แถวที่ import พร้อมกันได้ seq ตามลำดับแถวในไฟล์ ส่วนแก้ไขรายการเดิม seq ไม่เปลี่ยน
+- **เขียน ledger แบบ atomic:** การบันทึก ลบ และ import ทุกครั้งผ่าน function `write_ledger` แอปอ่าน `ledger_version` ก่อนแล้วจึงอ่าน ledger, ตรวจด้วย calc engine แล้วส่ง version ที่ตรวจไปกับการเขียน `write_ledger` จะเขียนก็ต่อเมื่อ version ยังเท่าเดิม (แล้วบวก 1) ทั้งหมดใน transaction เดียว ถ้ามีอีกแท็บเขียนแทรกเข้ามา จะได้ error `40001` แล้ว `withLedger` (`src/lib/data/transactions.ts`) อ่านและตรวจใหม่สูงสุด 3 รอบ สองแท็บจึงขายเกินจำนวนที่ถือด้วยกันไม่ได้อีก
 - PostgREST ตอบกลับได้ไม่เกิน `max_rows` (1000) ต่อครั้ง ทุกการอ่าน ledger จึงผ่าน `selectAll` (`src/lib/data/paging.ts`) ที่อ่านทีละหน้าจนครบตาม `count`
 - foreign key `(portfolio_id, user_id)` ทำให้ transaction อ้างอิงพอร์ตของคนอื่นไม่ได้
 - `trade_date` เป็น `date` ธรรมดา ฝั่งโค้ดใช้ string `YYYY-MM-DD` ตลอด ไม่แปลงผ่าน UTC เพื่อไม่ให้วันที่เลื่อน
@@ -276,7 +277,7 @@ Vercel เรียก `GET /api/prices/refresh` พร้อมส่ง header
 - **ลำดับภายในวัน:** แถวของวันเดียวกันถือว่าเกิดตามลำดับในไฟล์ (preview และ `seq` ใน DB ใช้ลำดับเดียวกัน) ถ้าในไฟล์มี SELL อยู่ก่อน BUY ที่ทำให้มีหุ้นขาย preview จะขึ้นว่าขายเกิน
 - ตัวเลขถูกปัดให้เท่ากับทศนิยมของคอลัมน์ (เช่น `price_usd` 6 ตำแหน่ง) ก่อนตรวจ ledger และมีเพดานต่ำกว่าขีดจำกัดของคอลัมน์ แถว Tickers และ securities ใน backup ผ่าน schema `SecurityRow` เดียวกัน (symbol ต้องเป็นรูปแบบ ticker ชื่อยาวเกินจะถูกตัด)
 - **Server ไม่เชื่อ preview จาก browser:** `previewImport` และ `commitImport` รับข้อความ CSV ดิบ แล้ว parse ใหม่บน server ทุกครั้ง
-- ถ้าหลัง insert แล้ว ledger มี error **ใหม่** (เช่น มีการแก้ข้อมูลระหว่างดู preview) ระบบจะลบ batch นั้นทิ้งทั้งหมด error ที่มีอยู่ก่อนแล้วไม่บล็อกการ import
+- ตอน commit ระบบสร้าง preview ใหม่จาก ledger ล่าสุด (แถวที่จะทำให้ขายเกินถูกตัดออก) แล้ว insert ทุกแถวใน transaction เดียวผ่าน `write_ledger` ถ้า ledger เปลี่ยนระหว่างนั้นจะไม่มีแถวไหนเข้าไปเลย error ที่มีอยู่ก่อนแล้วไม่บล็อกการ import
 
 ### Export (`src/lib/export/`, `/api/export`)
 
@@ -301,14 +302,14 @@ Vercel เรียก `GET /api/prices/refresh` พร้อมส่ง header
 | Database      | เปิด RLS ทุกตาราง, `revoke all` จาก `anon`, policy ให้เข้าถึงได้เฉพาะแถวของตัวเอง, cache ราคาให้ผู้ใช้อ่านได้อย่างเดียว |
 | Input         | Zod ตรวจทั้งใน browser และใน Server Action และ DB มี `check` constraint อีกชั้น ตัวเลขถูกปัดตามทศนิยมของคอลัมน์และมีเพดาน |
 | Error message | Server Action และ route ไม่ส่งข้อความ error ของ Postgres ให้ browser: log ไว้ฝั่ง server แล้วตอบข้อความทั่วไป `src/app/error.tsx` รับ error ที่หลุดมา |
-| Business rule | replay ทั้ง ledger ก่อนเขียนทุกครั้ง จึงขายเกินจำนวนที่ถือไม่ได้ ถ้า ledger ผิดไปแล้ว (race ใน §14) ทุกหน้ายังเปิดได้ หน้า Transactions บอกว่าต้องแก้แถวไหน และการแก้ที่ไม่เพิ่ม error ใหม่ยังทำได้ |
+| Business rule | replay ทั้ง ledger ก่อนเขียนทุกครั้ง และเขียนผ่าน `write_ledger` ที่ตรวจ `ledger_version` จึงขายเกินจำนวนที่ถือไม่ได้แม้บันทึกพร้อมกันสองแท็บ ถ้า ledger ผิดมาจากก่อนหน้านี้ ทุกหน้ายังเปิดได้ หน้า Transactions บอกว่าต้องแก้แถวไหน และการแก้ที่ไม่เพิ่ม error ใหม่ยังทำได้ |
 | Secrets       | key อยู่ใน `.env.local` และใน env ของ Vercel เท่านั้น มีแค่ค่า `NEXT_PUBLIC_*` ที่ไปถึง browser                          |
 | Secret key    | `SUPABASE_SECRET_KEY` ข้าม RLS ได้ จึงใช้ผ่าน `src/lib/supabase/admin.ts` เท่านั้น: เขียน cache ราคา, cron, สร้างบัญชี (sign up), หา email จาก username ตอน login และนับ rate limit ทุกจุดรับแค่ค่าที่ validate แล้ว (username ผ่าน regex, IP จาก header ของ Vercel) |
 | Cron          | ต้องมี `CRON_SECRET` และเทียบค่าแบบ constant-time                                                                       |
 | HTTP headers  | `next.config.ts` ใส่ CSP (`frame-ancestors`, `base-uri`, `form-action`, `object-src`), HSTS, `nosniff`, Referrer-Policy และ Permissions-Policy |
 | Repo          | ไฟล์ที่มีข้อมูลการซื้อขายจริง (golden fixture) อยู่ใน `.gitignore` และสแกน history แล้วไม่พบ key                        |
 
-**ทดสอบ RLS:** `supabase/tests/rls_check.sql` สร้าง user ขึ้นมาสองคนแล้วพิสูจน์ว่าแต่ละคนอ่านหรือเขียนแถวของอีกคนไม่ได้ client แตะ `rate_limits` และ `hit_rate_limit` ไม่ได้ และ `seq` เรียงตามลำดับที่บันทึก script รันใน transaction ที่ rollback ทิ้งตอนจบ จึงไม่เหลือข้อมูลค้าง
+**ทดสอบ RLS:** `supabase/tests/rls_check.sql` สร้าง user ขึ้นมาสองคนแล้วพิสูจน์ว่าแต่ละคนอ่านหรือเขียนแถวของอีกคนไม่ได้ (รวมผ่าน `write_ledger`) client แตะ `rate_limits` และ `hit_rate_limit` ไม่ได้ และ `seq` เรียงตามลำดับที่บันทึก ส่วน `supabase/tests/ledger_check.sql` ตรวจว่า `write_ledger` ปฏิเสธ version เก่า, insert ตามลำดับ, ข้าม import ซ้ำ และแก้/ลบตาม id ได้ ทั้งสอง script รันใน transaction ที่ rollback ทิ้งตอนจบ จึงไม่เหลือข้อมูลค้าง และ CI รันทั้งสองไฟล์ทุก PR
 
 ---
 
@@ -342,6 +343,7 @@ src/
 supabase/
   migrations/            schema + RLS
   tests/rls_check.sql    ทดสอบว่าผู้ใช้แต่ละคนเห็นแค่ข้อมูลของตัวเอง
+  tests/ledger_check.sql ทดสอบว่า write_ledger เขียนแบบ atomic และปฏิเสธ version เก่า
 tests/
   golden.test.ts         เทียบกับตัวเลขจาก Google Sheet จริง
   smoke.test.ts
@@ -364,10 +366,11 @@ next.config.ts           security headers
 | Unit: export     | `src/lib/export/export.test.ts`       | xlsx, csv, json และ round-trip                                                                                 |
 | Golden           | `tests/golden.test.ts`                | replay รายการซื้อขายจริง 33 รายการ แล้วเทียบกับ Google Sheet (cost ฿59,006.16 / value ฿64,437.32 / gain +฿5,431.16) |
 | RLS              | `supabase/tests/rls_check.sql`        | ผู้ใช้แต่ละคนเห็นแค่ข้อมูลของตัวเอง                                                                            |
+| Ledger (SQL)     | `supabase/tests/ledger_check.sql`     | `write_ledger` ปฏิเสธ version เก่า, ลำดับ insert, import ซ้ำ, แก้/ลบตาม id                                    |
 
-- ตอนนี้มี **66 tests** ผ่านทั้งหมด
+- ตอนนี้มี **122 tests** ผ่านทั้งหมด
 - golden test จะ **skip ใน CI** เพราะ fixture เป็นข้อมูลจริงและไม่อยู่ใน git ไฟล์ต้นฉบับอยู่แค่ในเครื่อง (`tests/fixtures/sheet-transactions.csv`) ควรเก็บสำรองไว้เอง
-- **CI** (`.github/workflows/ci.yml`) รัน `npm ci` → lint → typecheck → test → build ตอน build ไม่มี secret ใดๆ เพื่อยืนยันว่า build ได้แม้ env จะว่าง
+- **CI** (`.github/workflows/ci.yml`) มีสอง job: `check` รัน `npm ci` → lint → typecheck → test → build (ตอน build ไม่มี secret ใดๆ เพื่อยืนยันว่า build ได้แม้ env จะว่าง) และ `db` เปิด Postgres ของ Supabase ใน Docker (`supabase db start` ซึ่งรันทุก migration) แล้วรัน SQL ทุกไฟล์ใน `supabase/tests/` migration ที่พังหรือ RLS ที่หลุดจึงถูกจับได้ก่อน merge
 
 **คำสั่งที่ใช้บ่อย:**
 
@@ -421,14 +424,14 @@ next.config.ts           security headers
 
 | ที่                                | ข้อจำกัด                                                                         | ควรแก้เมื่อ                     |
 | ---------------------------------- | -------------------------------------------------------------------------------- | ------------------------------- |
-| `src/app/portfolios/[id]/transactions/actions.ts` | ตรวจ ledger แล้วเขียน แต่ไม่ได้ทำแบบ atomic ถ้าบันทึกพร้อมกันสองแท็บอาจขายเกินจำนวนที่ถือได้ (ตอนนี้ไม่ทำให้หน้าพังแล้ว: dashboard และหน้า Transactions บอกว่าต้องแก้แถวไหน) | ย้ายไปทำใน Postgres function (RPC) |
-| `src/app/portfolios/[id]/sections.tsx` | total gain % คิดจากต้นทุนที่ยังถืออยู่ ถ้าขายออกไปเยอะ % จะดูสูงเกินจริง         | เปลี่ยนเป็น money-weighted return |
+| — | ตอนนี้ไม่มี (เรื่องบันทึกสองแท็บพร้อมกันและ total gain % แก้แล้วหลัง v0.3.0) | — |
 
 **ข้อจำกัดที่ยอมรับไว้ (จาก code review 2026-12-19):**
 
 - **ลำดับภายในวันคือลำดับที่บันทึก ไม่ใช่เวลาจริง:** ถ้าบันทึก BUY ย้อนหลังหลัง SELL ของวันเดียวกัน ระบบจะถือว่า BUY เกิดทีหลัง ทางแก้คือลบแล้วบันทึกใหม่ตามลำดับ
 - **รู้ได้ว่า username มีอยู่จริงหรือไม่:** login ด้วย username ที่ไม่มีอยู่ตอบเร็วกว่า (ไม่ได้ตรวจรหัสผ่าน) แต่หน้า sign up ก็บอกอยู่แล้วว่า "That username is taken" ซึ่งเลี่ยงไม่ได้สำหรับระบบ username การทำให้เวลาตอบเท่ากันจึงไม่ได้ช่วยอะไร rate limit ต่อ IP จำกัดการไล่เดาไว้แทน
 - **Rate limit นับต่อ IP:** ผู้ใช้หลายคนหลัง NAT เดียวกัน (เช่น Wi-Fi มหาวิทยาลัย) ใช้โควตาร่วมกัน
+- **Total gain % ไม่ใช่ money-weighted return:** หารด้วยเงินที่ลงไปทั้งหมด ถ้าขายแล้วเอาเงินเดิมกลับมาซื้อใหม่ เงินก้อนเดียวกันถูกนับสองครั้ง % จึงต่ำกว่าความจริง (แต่ไม่เคยสูงเกินจริงเหมือนวิธีเดิม) ค่าที่แม่นจริงคือ XIRR/TWR ซึ่งอยู่ใน roadmap
 - **Position ส่งค่าออกจาก engine เป็น `number`:** `computePositions` → `computeHoldings` แปลงกลับเป็น Decimal อีกครั้ง ความแม่นยำที่หายไปน้อยกว่า 1e-15 ของค่า (ไม่มีผลต่อตัวเลขที่แสดง) จึงเก็บ `Position` เป็น `number` ไว้เป็น type ของ public API
 
 **ทดสอบบน production แล้ว (v0.2.0, ผ่าน headless Chrome ด้วย user ทดสอบ):** สมัคร (รวม validation), login/ใส่รหัสผิด, สร้างพอร์ตที่สอง, import CSV + Tickers และ import ซ้ำ (จับซ้ำได้), export ทั้ง 4 แบบ, ค้นหา, หน้าหุ้นและกราฟทุกช่วง, จอ 390px (ไม่ล้นจอ) และ dark mode
@@ -438,8 +441,7 @@ next.config.ts           security headers
 **งานต่อไปที่เสนอไว้:**
 
 1. เก็บ snapshot มูลค่าพอร์ตรายวันผ่าน cron เพื่อทำกราฟมูลค่าย้อนหลัง
-2. ย้ายการแก้ ledger และการ import ไปเป็น Postgres RPC ที่ atomic
-3. เพิ่ม Playwright e2e และให้ CI รัน RLS check ด้วย
+2. เพิ่ม Playwright e2e
 
 **Roadmap ระยะยาว:** เงินปันผล (หักภาษี ณ ที่จ่ายสหรัฐฯ 15%), stock split, XIRR/TWR และเทียบผลตอบแทนกับ S&P 500
 

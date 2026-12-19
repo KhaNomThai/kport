@@ -28,6 +28,7 @@ interface State {
   costThb: Dec;
   realizedUsd: Dec;
   realizedThb: Dec;
+  investedThb: Dec;
   buyCount: number;
   sellCount: number;
 }
@@ -38,6 +39,7 @@ const emptyState = (): State => ({
   costThb: ZERO,
   realizedUsd: ZERO,
   realizedThb: ZERO,
+  investedThb: ZERO,
   buyCount: 0,
   sellCount: 0,
 });
@@ -62,7 +64,9 @@ export function computePositions(
       const costUsd = gross.add(t.feeUsd); // fee is part of what the shares cost
       s.shares = s.shares.add(q);
       s.costUsd = s.costUsd.add(costUsd);
-      s.costThb = s.costThb.add(costUsd.mul(t.usdThb));
+      const costThb = costUsd.mul(t.usdThb);
+      s.costThb = s.costThb.add(costThb);
+      s.investedThb = s.investedThb.add(costThb);
       s.buyCount += 1;
       continue;
     }
@@ -99,6 +103,7 @@ export function computePositions(
       costThb: s.costThb.toNumber(),
       realizedUsd: s.realizedUsd.toNumber(),
       realizedThb: s.realizedThb.toNumber(),
+      investedThb: s.investedThb.toNumber(),
       buyCount: s.buyCount,
       sellCount: s.sellCount,
     }));

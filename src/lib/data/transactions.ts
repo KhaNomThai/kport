@@ -1,4 +1,5 @@
 import "server-only";
+import { LedgerChangedError, retryOnLedgerChange } from "@/lib/data/conflict";
 import { selectAll } from "@/lib/data/paging";
 import { createClient } from "@/lib/supabase/server";
 import type { Tables } from "@/types/database";
@@ -91,30 +92,67 @@ export async function listTransactions(
   return (await listLedgers(db, { portfolioId })).get(portfolioId) ?? [];
 }
 
-// Writes need no ownership check here: the composite FK (portfolio_id, user_id)
-// with user_id = auth.uid() rejects a row aimed at someone else's portfolio.
-export async function createTransaction(
+type LedgerRow = TxWrite & { id?: string; importHash?: string };
+
+/** One atomic change: rows with an id are updated, rows without one inserted. */
+export interface LedgerWrite {
+  rows?: LedgerRow[];
+  deleteIds?: string[];
+}
+
+/**
+ * Read → check → write on one portfolio's ledger without racing another tab.
+ * `round` gets the ledger and a `write` that the database applies only if no
+ * other write landed since that read (write_ledger compares ledger_version);
+ * if one did, the whole round runs again on the fresh ledger.
+ * Writes need no ownership check here: RLS hides other users' portfolios,
+ * and the composite FK (portfolio_id, user_id) rejects rows aimed at them.
+ */
+export async function withLedger<T>(
   db: Db,
   portfolioId: string,
-  t: TxWrite,
-): Promise<void> {
-  check(
-    await db
-      .from("transactions")
-      .insert({ ...toRow(t), portfolio_id: portfolioId }),
-  );
+  round: (
+    ledger: Transaction[],
+    write: (change: LedgerWrite) => Promise<number>,
+  ) => Promise<T>,
+): Promise<T> {
+  return retryOnLedgerChange(async () => {
+    // Version before ledger: a write landing between the two reads then fails
+    // the version check (safe) instead of passing with a stale ledger.
+    const { data: portfolio, error } = await db
+      .from("portfolios")
+      .select("ledger_version")
+      .eq("id", portfolioId)
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!portfolio) throw new Error(`Portfolio ${portfolioId} not found`);
+    const ledger = await listTransactions(db, portfolioId);
+    return round(ledger, (change) =>
+      writeLedger(db, portfolioId, portfolio.ledger_version, change),
+    );
+  });
 }
 
-export async function updateTransaction(
+/** Applies a change in one transaction; returns how many rows were inserted. */
+async function writeLedger(
   db: Db,
-  id: string,
-  t: TxWrite,
-): Promise<void> {
-  check(await db.from("transactions").update(toRow(t)).eq("id", id));
-}
-
-export async function deleteTransaction(db: Db, id: string): Promise<void> {
-  check(await db.from("transactions").delete().eq("id", id));
+  portfolioId: string,
+  version: number,
+  { rows = [], deleteIds = [] }: LedgerWrite,
+): Promise<number> {
+  const { data, error } = await db.rpc("write_ledger", {
+    p_portfolio_id: portfolioId,
+    p_version: version,
+    // JSON drops undefined, so a row without id (or import hash) sends none.
+    p_rows: rows.map((r) => ({
+      id: r.id,
+      ...toRow(r),
+      import_hash: r.importHash,
+    })),
+    p_delete_ids: deleteIds,
+  });
+  if (error?.code === "40001") throw new LedgerChangedError(error.message);
+  return check({ data, error });
 }
 
 export async function listSecurities(db: Db): Promise<Security[]> {
@@ -151,35 +189,4 @@ export async function upsertSecurities(
       { onConflict: "user_id,symbol", ignoreDuplicates: keepExisting },
     ),
   );
-}
-
-/**
- * Batch insert of imported rows. unique (portfolio_id, import_hash) makes a
- * repeat (or a double-click) a no-op. Returns the ids actually inserted.
- */
-export async function insertImported(
-  db: Db,
-  portfolio_id: string,
-  rows: (TxWrite & { importHash: string })[],
-): Promise<string[]> {
-  if (rows.length === 0) return [];
-  const inserted = check(
-    await db
-      .from("transactions")
-      .upsert(
-        rows.map((r) => ({
-          ...toRow(r),
-          portfolio_id,
-          import_hash: r.importHash,
-        })),
-        { onConflict: "portfolio_id,import_hash", ignoreDuplicates: true },
-      )
-      .select("id"),
-  );
-  return inserted.map((r) => r.id);
-}
-
-export async function deleteTransactions(db: Db, ids: string[]): Promise<void> {
-  if (ids.length > 0)
-    check(await db.from("transactions").delete().in("id", ids));
 }

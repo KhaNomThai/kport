@@ -308,6 +308,10 @@ describe("computeSummary", () => {
     // AAA sell: proceeds $600 ×33 = ฿19,800 − removed ฿16,000
     expect(s.realizedUsd).toBe(100);
     expect(s.realizedThb).toBe(3800);
+    // Invested: AAA ฿32,000 + EEE ฿30,000; total gain = unrealized + realized
+    expect(s.investedThb).toBe(62000);
+    expect(s.totalGainThb).toBe(4750 + 3800);
+    expect(s.totalGainPct).toBeCloseTo(8550 / 62000, 12);
     expect(s.avgBuyFx).toBeCloseTo(46000 / 1500, 12);
     // today: AAA +$50, EEE −$50 → 0
     expect(s.todayThb).toBe(0);
@@ -367,7 +371,29 @@ describe("computeSummary", () => {
     expect(s.returnUsdPct).toBe(0);
     expect(s.avgBuyFx).toBe(0);
     expect(s.todayPct).toBe(0);
+    expect(s.totalGainPct).toBe(0);
     expect(s.allocationBySector).toEqual([]);
+  });
+
+  it("total gain % stays over all money invested after a big sell", () => {
+    // Buy 10 @100 fx30 (฿30,000), sell 9 @110 fx30: realized ฿29,700 − ฿27,000.
+    const txs = [
+      tx("BUY", 10, 100, 30),
+      tx("SELL", 9, 110, 30, { date: "2026-02-01" }),
+    ];
+    const { positions } = computePositions(txs);
+    const holdings = computeHoldings(
+      positions,
+      [q("AAA", 110, 110)],
+      securities,
+      30,
+    );
+    const s = computeSummary(holdings, positions, 30);
+    expect(s.realizedThb).toBe(2700);
+    expect(s.unrealizedThb).toBe(300); // 1 share left: ฿3,300 vs ฿3,000 cost
+    expect(s.totalGainThb).toBe(3000);
+    // ฿3,000 on ฿30,000 put in is 10%, not 100% of the ฿3,000 still held.
+    expect(s.totalGainPct).toBeCloseTo(0.1, 12);
   });
 });
 
